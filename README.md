@@ -188,6 +188,15 @@ assets 源集，并让 `preBuild` 依赖该脚本（模型已 staged 且校验�
 合成。物料映射、重新生成命令、字体回退与文案口径见 [store/README.md](store/README.md)；
 `vibelab.yaml` 的字段与物料一一对应并通过 `vibelab_check` 规格检查。
 
+包内 **PXRC-Package-R1001 三层图标**（`app/src/main/res/drawable-nodpi/icon_3d_layer_{0,1,2}.png`
++ `icon_3d_sdf_{0,1,2}.png` + `values/drawables_3d.xml` 数组 +
+`mipmap-xxxhdpi/ic_spatial_launcher.png`）由 `tools/make_app_icons.py`
+用 Pillow 原创矢量绘制：`layer_0` 为内切圆不透明白玻璃盘（圆内 alpha=255），
+`layer_1` 为 canonical 横向玻璃卡片（576×392、圆角 100），`layer_2` 为按
+alpha 包围盒自动适配到卡片 70% 的青/琥珀双眼标记（实测四边留白 15.0–16.7%，
+`--check` FAIL=0/WARN=0）；SDF 为层轮廓派生的确定性深度掩码，正式提交时
+可用 PICO 工具链再导出官方 SDF。
+
 ## 持久化与存储选择
 
 v0.1 的全部记忆字段（URI、标题、类型、时长 / 位置、强度、交换眼序、左右对照、
@@ -216,9 +225,9 @@ native library。合并后的 Release Manifest 也没有 `android.permission.INT
 （`protectionLevel="signature"`，仅本应用签名可持有、无需用户授予、不涉及网络）。
 媒体只经 SAF / content URI 访问，深度计算与 DIBR 全部在设备本地完成，
 模型仅构建期由固定 SHA 脚本获取，运行期无网络代码路径。
-完整隐私说明见 [PRIVACY.md](PRIVACY.md)
-（其中 `{{发行主体}}` / `{{联系邮箱}}` / `{{隐私政策网址}}` 三个占位由作者
-发布前按 PRIVACY.md 顶部填写说明替换）。
+完整中英双语隐私说明见 [PRIVACY.md](PRIVACY.md)
+（发行主体 Boulea7、GitHub Issues 与 noreply 联系邮箱、政策固定 URL 已填妥，
+与商店隐私问卷同一口径）。
 
 ## 仓库结构
 
@@ -248,7 +257,9 @@ openstereo-xr/
 ├── scripts/                             # check-ip-gate / zero-leak-audit / verify-licenses
 ├── tools/
 │   ├── prepare_model.py                 # 固定 SHA 模型获取/校验（--source 本地档）
-│   ├── make_icon.py / make_store_assets.py / make_eye_mark.py
+│   ├── make_icon.py                     # store/icon-1024.jpg 商店图标（原创品牌符号）
+│   ├── make_app_icons.py                # R1001 三层图标 + SDF 掩码 + mipmap 启动器（--check）
+│   ├── make_store_assets.py / make_eye_mark.py
 │   ├── test_gate_scripts.py             # 三门禁的临时夹具 unittest（12 项）
 │   ├── license-ledger.tsv               # 依赖坐标 → 许可证 → 作用域台账
 │   ├── vibelab_check.py / vibelab_rules.json   # 自 vibelab-starter vendored（MIT）
@@ -264,6 +275,10 @@ openstereo-xr/
 
 ## 文档索引
 
+- [docs/SPEC.md](docs/SPEC.md)：v0.1 实际建成的产品与技术规格（功能、窗口、
+  管线、测试证据与真机待验项）。
+- [docs/ROADSHOW.md](docs/ROADSHOW.md)：3 分钟路演分镜表、演示运行手册、
+  评分项→代码证据映射、10 个评委问答与现场演示清单。
 - [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md)：头显 30 分钟六轮操作表、
   每 5 分钟采集命令（meminfo/gfxinfo/thermalservice/logcat/句柄）、通过标准与
   R1–R6/R9 风险审计表、结果粘贴区与脱敏真机报告模板。
@@ -271,7 +286,7 @@ openstereo-xr/
   zipalign / ELF 对齐 / ABI / 体积 / Manifest 权限 / 模型条目哈希与 SHA-256 记录。
 - [docs/VENDOR_LEDGER.md](docs/VENDOR_LEDGER.md)：vendored stereo-viewer
   逐文件来源 commit 与 SHA-256 台账。
-- [PRIVACY.md](PRIVACY.md)：隐私政策（发布主体占位待作者补全）。
+- [PRIVACY.md](PRIVACY.md)：中英双语隐私政策（零权限、全离线、本地存储、联系方式）。
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) /
   [ASSET_CREDITS.md](ASSET_CREDITS.md)：依赖、模型、工具、字体与素材许可台账。
 - [store/README.md](store/README.md)：商店物料映射与再生成。
@@ -290,3 +305,92 @@ openstereo-xr/
   仅经 Maven 解析、不在仓内再分发。运行时依赖经
   `scripts/verify-licenses.sh` 与 `tools/license-ledger.tsv` 审计，
   无 GPL/AGPL/LGPL/CDDL copyleft 组件。
+
+---
+
+# English summary
+
+**OpenStereo (开源2D转立体)** is a free, fully offline, MIT-licensed 2D-to-stereo
+player built for the **PICO Space Pro** (PICO OS 6 / Android 16 / PICO Spatial SDK
+6.3.4, package `io.github.boulea7.openstereo`, launcher label `OpenStereo`). It turns
+ordinary 2D photos and videos into per-eye side-by-side (SBS) stereo on the device:
+three relative-depth engines — a deterministic zero-model quick depth (QUICK), a
+pinned-SHA MiDaS v2.1 Small FP16 model via Google LiteRT (MODEL; weights are not
+committed, fetched by `tools/prepare_model.py`, with automatic fallback to QUICK when
+missing), and a user-supplied aligned grayscale depth map (MAP, ±2% aspect gate) —
+feed a pure-Kotlin CPU DIBR reprojection (z-buffer occlusion, sub-pixel inverse
+sampling, hole filling, alpha blending; parallax hard-capped at 2% of one eye width;
+strength 0 is pixel-identical to the source, locked by tests). The SBS result is sent
+to the eyes through PICO Spatial SDK `StereoImage(SideBySide)`; a "Side-by-side
+preview" mode shows the full SBS on a normal image for plane inspection and eye-order
+checks, and original L/R eye-mark sheets are provided in `store/`.
+
+**What is in v0.1:** a W1 library main window (built-in samples: a public-domain
+"Dead mesquite" photo and two original 480×270 marker videos, SAF `Open file`,
+VIEW/SEND open-with, resume card, dismissible guide, empty and error states), a W2
+player window (1180×860 dp Planar; StereoSurface; play/pause, drag-to-seek bar with
+≥62 dp hit height, mute, original-audio MediaPlayer clock with audio-focus
+interruption banner and degradation), an Adjust subwindow (strength 0–100% default
+45%, Comfort 30% / Standard 45% / Strong 80% presets, compare-original, swap eyes,
+SBS preview, depth mode and depth-map picker, model backend/latency readout) and a
+Settings subwindow (solid high-contrast panels, reduce motion, follow-system zh/en,
+About / source / privacy / third-party licenses). All user-visible strings live in
+the bilingual `OpenStrings`/`res` tables; hit targets are ≥60 dp with content
+descriptions. v0.1 deliberately does **not** play existing SBS/TB sources,
+panoramic/360 content, NAS/cloud media or subtitles (planned for v0.2).
+
+**How to use it — three equivalent input channels for every action:**
+
+| Action | Bare hands (gaze + pinch) | Controller (ray + trigger) | Keyboard |
+| --- | --- | --- | --- |
+| Open file / depth map | Gaze-hover the button, pinch | Point ray, trigger | Tab to focus, Enter/Space |
+| Play / pause | Main button pinch | Main button trigger | Space/Enter on the focused play button; global Space |
+| Seek back/forward | Drag progress thumb | Ray-drag bar / stick | `←`/`→` ±5 s; `Shift+←/→` ±15 s |
+| Mute | Mute button pinch | Mute button trigger | `M` |
+| Adjust strength | Drag slider | Ray-drag slider | Focus slider, `←`/`→` ±1%, `Shift+←/→` ±5% |
+| Presets / compare / swap / preview | Panel controls pinch | Ray + trigger | Tab + Enter/Space |
+| Open Adjust panel | Top-bar "Adjust" pinch | "Adjust" trigger | Tab to "Adjust", Enter/Space |
+| Close panel / back | System back gesture | Controller B/back | `Esc` (Adjust first, then Settings) |
+
+The progress bar shows the local drag time only and seeks on release to avoid seek
+storms; haptics are deliberate short pulses and hover buzz is disabled.
+
+**Build and test (JDK 21, Android SDK 35, Gradle 8.13, offline-capable):**
+
+```sh
+export JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21
+export ANDROID_HOME=$HOME/Library/Android/sdk
+./gradlew --offline testDebugUnitTest assembleRelease
+python3 -I tools/vibelab_check.py .
+node tools/spatial-lint/cli.mjs --strict --ignore tools/spatial-lint/test .
+bash scripts/check-ip-gate.sh && bash scripts/zero-leak-audit.sh && bash scripts/verify-licenses.sh
+.venv/bin/python tools/make_app_icons.py --check
+```
+
+**Verified vs needs-headset:** 199 JVM unit/screenshot tests pass with 0 failures
+(32 test classes), including the seed-20261204 45-minute bounded soak simulation
+(`OpenSoakSimulationTest`: 2700 ticks, five Store/Controller rebuilds, two force-stop
+recoveries, real file round-trips) and 20+ Roborazzi/Robolectric real Compose frames
+committed under `store/screens/`; `spatial-lint --strict` scans 106 files with 0
+errors/0 warnings; the Vibe Lab checker reports FAIL 0; the three compliance gates and
+12 gate self-tests pass; Debug/Release APKs build and pass zipalign `-P 16` and 16 KB
+ELF alignment. **Not yet executed by the agent (no adb per task constraints):**
+on-device gaze/pinch/controller walkthrough, binocular fusion and eye-order acceptance
+with the L/R marks, MiDaS P50/P95 latency and fps on SM8850P, the 30-minute headset
+soak with PSS/fd/thermal sampling, and signed store release. The protocol and
+risk-to-code table are in [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md); the
+3-minute pitch and 10 judge Q&A are in [docs/ROADSHOW.md](docs/ROADSHOW.md).
+In-frame fps/ms readouts in store screenshots are deterministic screenshot-fixture
+values, not headset measurements.
+
+**Privacy and license:** the manifest declares zero `<uses-permission>` and no
+`INTERNET`; media is accessed only via SAF/content URIs; all processing is on-device;
+settings live in app-private `SharedPreferences` (`openstereo_settings`,
+`allowBackup=false`); see [PRIVACY.md](PRIVACY.md) (zh + en). Product code and
+original artwork/tools are MIT, Copyright (c) 2026 Boulea7 (see [LICENSE](LICENSE));
+the vendored stereo-viewer kernel is MIT with per-file ledger in
+[docs/VENDOR_LEDGER.md](docs/VENDOR_LEDGER.md); model and dependency licenses are
+audited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
+[ASSET_CREDITS.md](ASSET_CREDITS.md), with no GPL/AGPL/LGPL/CDDL runtime component;
+the PICO Spatial SDK is proprietary under its developer agreement and is only
+resolved from Maven, never redistributed.

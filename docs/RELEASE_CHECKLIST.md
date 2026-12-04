@@ -10,7 +10,7 @@
   `app/build/outputs/apk/release/app-release-unsigned.apk`
 
 > 本文件记录 WP10 发布工程的本机校验证据。Release 产物为**未签名 APK**；
-> 商店签名、上传与 PRIVACY 占位替换由作者在发布流程执行（见 §8）。
+> 商店签名、上传与真机验收由作者在发布流程执行（见 §8）。PRIVACY.md 已定稿。
 > Agent 未运行 adb、未 push、未添加任何 remote/tag。
 
 ## 1. 构建命令与结果
@@ -143,9 +143,12 @@ unzip -p app/build/outputs/apk/release/app-release-unsigned.apk \
 
 ## 8. 作者侧发布前剩余动作（Agent 不代执行）
 
-1. 替换 [PRIVACY.md](../PRIVACY.md) 中 `{{发行主体}}` / `{{联系邮箱}}` /
-   `{{隐私政策网址}}` 三个占位（文件顶部有逐条填写说明），并与商店隐私问卷、
-   Vibe Lab 表单口径一致；替换后重跑 `scripts/zero-leak-audit.sh`。
+1. [PRIVACY.md](../PRIVACY.md) 已为中英双语定稿：发行主体 Boulea7、联系渠道
+   GitHub Issues 与 `145515129+Boulea7@users.noreply.github.com`、政策 URL
+   `https://github.com/Boulea7/openstereo-xr/blob/main/PRIVACY.md`；
+   提交商店隐私问卷 / Vibe Lab 表单时照抄同一口径即可。若作者改用专用邮箱或
+   自建政策页，需同步修改 PRIVACY.md 与 `vibelab.yaml` 并重跑
+   `scripts/zero-leak-audit.sh`。
 2. 用发布 keystore 对 `app-release-unsigned.apk` 签名（或走 Vibe Lab / 云构建
    签名流程）；签名后再次 `zipalign -c -P 16` 与安装验证。
 3. 在 PICO Space Pro 按 [SOAK_CHECKLIST.md](SOAK_CHECKLIST.md) 完成真机
@@ -153,7 +156,9 @@ unzip -p app/build/outputs/apk/release/app-release-unsigned.apk \
    回填报告与 `docs/soak-openstereo-<date>.json`。
 4. 商店提交：`vibelab.yaml` 物料（icon / landscape / detail-1..7）已就绪且
    规格全 PASS；按当期 Vibe Lab / Space Program 表单提交，必要时补
-   <3 分钟演示视频与应用内 R1001 原创图层重渲染（Day9/B1）。
+   <3 分钟演示视频。包内 R1001 三层图标已由 `tools/make_app_icons.py` 按
+   几何契约原创重绘并 `--check` PASS（2026-12-04）；若 PICO 提交工具链
+   要求官方 SDF 导出，用该脚本产出的层图在 PICO 图标工具中再生成 SDF。
 5. 推送与开 PR / 发布由作者明确授权后执行；本工作流未执行任何 git push、
    未添加 remote 或 tag、未运行 adb。
 
