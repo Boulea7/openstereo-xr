@@ -3,6 +3,7 @@ package io.github.boulea7.openstereo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
@@ -130,6 +131,9 @@ class OpenScaffoldTest {
 
     @Test
     fun gitLocalIdentity() {
+        // 本机提交身份检查：只在作者本机有意义。CI 的全新检出没有本地 user.name，
+        // 仓库发布后也有了 origin 远端，所以不再断言“无远端”，CI 里直接跳过。
+        assumeTrue("local-only identity check", System.getenv("CI") == null)
         fun gitConfig(key: String): String {
             val process = ProcessBuilder("git", "-C", root.absolutePath, "config", key)
                 .redirectErrorStream(true)
@@ -141,10 +145,5 @@ class OpenScaffoldTest {
         }
         assertEquals("Boulea7", gitConfig("user.name"))
         assertEquals("145515129+Boulea7@users.noreply.github.com", gitConfig("user.email"))
-        // No remote is configured in the local scaffold.
-        val remotes = ProcessBuilder("git", "-C", root.absolutePath, "remote")
-            .redirectErrorStream(true).start()
-        assertEquals("", remotes.inputStream.bufferedReader().readText().trim())
-        assertEquals(0, remotes.waitFor())
     }
 }
