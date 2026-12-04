@@ -309,7 +309,13 @@ class AndroidDepthEngineFactory(private val context: Context) : DepthEngineFacto
     override fun create(): DepthEnginePort = AndroidDepthEngine(context)
 }
 
-/** 音频端口适配器：转发 vendored [createMovieAudio]（MediaPlayer + 焦点 + 时钟）。 */
+/**
+ * 音频端口适配器：转发 vendored [createMovieAudio]（MediaPlayer + 焦点 + 时钟）。
+ * MovieAudio 的命令契约在主线程（见 MovieAudio.mainThread 检查），而 WP6 起控制器
+ * 串行逻辑跑在 `openstereo-stereo-frames` HandlerThread，故所有调用经
+ * [io.github.boulea7.openstereo.app.AndroidMainBridge] 切回主线程；
+ * 回调由 MovieAudio 在主线程发出，控制器侧再经 scheduler.post 回到帧线程。
+ */
 class AndroidAudioPort(private val context: Context) : AudioPort {
     override var onInterrupted: ((positionMs: Long) -> Unit)? = null
     override var onEnded: ((positionMs: Long) -> Unit)? = null
@@ -322,15 +328,34 @@ class AndroidAudioPort(private val context: Context) : AudioPort {
     )
 
     override fun prepare(uri: String, onReady: (available: Boolean) -> Unit) {
-        transport.prepare(Uri.parse(uri), onReady)
+        io.github.boulea7.openstereo.app.AndroidMainBridge.runBlockingOnMain {
+            transport.prepare(Uri.parse(uri), onReady)
+        }
     }
 
-    override fun play(positionMs: Long): Boolean = transport.play(positionMs)
-    override fun pause() = transport.pause()
-    override fun seekTo(positionMs: Long) = transport.seekTo(positionMs)
-    override fun setMuted(muted: Boolean) = transport.setMuted(muted)
-    override fun positionMs(): Long? = transport.positionMs()
-    override fun release() = transport.close()
+    override fun play(positionMs: Long): Boolean =
+        io.github.boulea7.openstereo.app.AndroidMainBridge.runBlockingOnMain {
+            transport.play(positionMs)
+        }
+
+    override fun pause() {
+        io.github.boulea7.openstereo.app.AndroidMainBridge.runBlockingOnMain { transport.pause() }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        io.github.boulea7.openstereo.app.AndroidMainBridge.runBlockingOnMain { transport.seekTo(positionMs) }
+    }
+
+    override fun setMuted(muted: Boolean) {
+        io.github.boulea7.openstereo.app.AndroidMainBridge.runBlockingOnMain { transport.setMuted(muted) }
+    }
+
+    override fun positionMs(): Long? =
+        io.github.boulea7.openstereo.app.AndroidMainBridge.runBlockingOnMain { transport.positionMs() }
+
+    override fun release() {
+        io.github.boulea7.openstereo.app.AndroidMainBridge.runBlockingOnMain { transport.close() }
+    }
 }
 
 class AndroidAudioPortFactory(private val context: Context) : AudioPortFactory {
@@ -342,7 +367,9 @@ object OpenStereoControllers {
     fun create(context: Context): OpenStereoController {
         val appContext = context.applicationContext
         return OpenStereoController(
-            scheduler = HandlerFrameScheduler(),
+            // WP6：控制器串行逻辑走专用 stereo-frames HandlerThread；音频端口
+            // 内部经 AndroidMainBridge 回到主线程满足 MovieAudio 契约。
+            scheduler = io.github.boulea7.openstereo.app.ProductionFrameScheduler(),
             clock = AndroidClock(),
             checkpoints = PrefsCheckpointStore(appContext),
             mediaSources = AndroidMediaSourceFactory(appContext),
