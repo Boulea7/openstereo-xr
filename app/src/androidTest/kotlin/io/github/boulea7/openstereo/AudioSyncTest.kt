@@ -1,6 +1,7 @@
 package io.github.boulea7.openstereo
 import io.github.boulea7.openstereo.media.openStreamingVideo
 
+import io.github.boulea7.openstereo.app.Phase
 import io.github.boulea7.openstereo.app.ports.AudioPortFactory
 import io.github.boulea7.openstereo.audio.MovieAudio
 import io.github.boulea7.openstereo.audio.createMovieAudio
@@ -189,7 +190,9 @@ class AudioSyncTest {
         val hasAudio: Boolean, val muted: Boolean, val preparing: Boolean, val notice: Boolean)
 
     private fun state(v: LegacyViewerFacade): State = onMain {
-        check(v.error == null) { "Video stopped while exercising the soundtrack" }
+        check(v.controller.state.value.phase != Phase.ERROR) {
+            "Video stopped while exercising the soundtrack: ${v.error}"
+        }
         State(v.frame, v.positionMs, v.audioPositionMs(), v.playing, v.hasAudio, v.muted, v.preparingModel, v.audioNotice != null)
     }
 

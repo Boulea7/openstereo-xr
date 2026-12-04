@@ -55,9 +55,9 @@ version:
   name: "0.1.0"
   notes: |
     v0.1.0 离线 AI 开发预览。基线 Gradle 8.13/AGP 8.13.2/Kotlin 2.1.20/JDK 21/PICO Spatial BOM 6.3.4/LiteRT 1.4.2；SDK 35、仅 arm64-v8a、16KB ELF 对齐；release 为未签名 APK，签名由作者完成。
-    已落地：零权限 Manifest；双窗拓扑（MainPlanarWindow 1040x740、openstereo_player 1180x860）+ 调整/设置 Subwindow；同源 MIT stereo-viewer DIBR 内核逐文件登记；三档深度（QUICK/ZipDepth 与 MiDaS MODEL 节流回退/MAP ±2% 门禁）；控制器状态机与端口；W1 库/W2 放映/播放控制/原声焦点降级；持久化恢复；中英键表与键盘等价；高对比/减动效；20 帧 Roborazzi 真实截图；JVM 与截图测试（含种子 20261204 的 45 分钟 soak 仿真）；spatial-lint strict 0；三门禁 + 12 夹具测试；vibelab_check FAIL 0。
+    已落地：无互联网或运行时权限的 Manifest；双窗拓扑（MainPlanarWindow 1040x740、openstereo_player 1180x860）+ 调整/设置 Subwindow；同源 MIT stereo-viewer DIBR 内核逐文件登记；三档深度（QUICK/ZipDepth 与 MiDaS MODEL 节流回退/MAP ±2% 门禁）；控制器状态机与端口；W1 库/W2 放映/播放控制/原声焦点降级；持久化恢复；中英键表与键盘等价；高对比/减动效；20 帧 Roborazzi 真实截图；JVM 与截图测试（含种子 20261204 的 45 分钟 soak 仿真）；spatial-lint strict 0；三门禁 + 12 夹具测试；vibelab_check FAIL 0。
     物料文档：store 图标/海报/方海报/7 详情图/眼序标记；R1001 三层图标由 tools/make_app_icons.py 按几何契约生成（--check PASS，四边留白 15.0-16.7%）；README 中英、PRIVACY 中英定稿（Boulea7 + GitHub Issues/noreply）、docs/SPEC.md、docs/ROADSHOW.md（3 分钟分镜 + 10 问）、docs/SOAK_CHECKLIST.md。
-    作者侧待办：adb 真机 30 分钟 soak、眼融合与 模型时延/热内存、签名与商店提交、演示视频、PICO 官方 SDF 导出（可选）。
+    作者侧待办：adb 真机 30 分钟 soak、眼融合与模型时延/热内存、签名与商店提交、演示视频、PICO 官方 SDF 导出（可选）。
   # 评审引导：JVM 仿真 + Roborazzi 截图即可走完主路径；真机项明确不在仿真覆盖内。
   review_notes: |
     评审无需头显即可在 JVM 仿真与 Roborazzi 截图中复核主路径：
@@ -75,8 +75,8 @@ build:
   repo_url: https://github.com/Boulea7/openstereo-xr
   repo_visibility: public
   tech_stack: android_spatial
-  ai_tool: "Claude Code"
-  ai_model: "Claude Code 工作流（haiku 扇出 / sonnet / opus 关键步骤分级）"
+  ai_tool: "Codex"
+  ai_model: "GPT-6（本批端侧 AI 功能），Claude Code / Claude（基础版）"
   # PICO design Compose 控件即走系统 gaze-hover + 捏合/射线/扳机链，
   # 且每个动作保留键盘焦点等价路径；不申请手/眼追踪权限，故不勾 hand/eye。
   features:

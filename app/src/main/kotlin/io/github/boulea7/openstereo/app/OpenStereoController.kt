@@ -93,6 +93,7 @@ class OpenStereoController(
     private val depthWorker = DepthWorker(depthEngines, depthExecutor)
     private var audio: io.github.boulea7.openstereo.app.ports.AudioPort? = null
     private var audioActive = false
+    private var resumePlaybackVersion: Int? = null
 
     private var mapUri: String? = null
     /** 当前源单眼帧尺寸（深度图宽高比校验用）。 */
@@ -127,8 +128,12 @@ class OpenStereoController(
     fun resume() {
         if (released) return
         val s = _state.value
-        if (s.playing && activeSource != null) {
-            ensureAudioStarted(currentPosition())
+        val resumeInterruptedPlayback = resumePlaybackVersion == sourceVersion
+        resumePlaybackVersion = null
+        if (resumeInterruptedPlayback && s.phase == Phase.PAUSED) {
+            togglePlay()
+        } else if (s.playing && activeSource != null) {
+            if (!audioActive) ensureAudioStarted(currentPosition())
             scheduler.removeCallbacks(renderTick)
             scheduler.post(renderTick)
         }
@@ -139,6 +144,8 @@ class OpenStereoController(
         if (released) return
         val s = _state.value
         if (s.isVideo && s.playing) {
+            resumePlaybackVersion = sourceVersion
+            resetVideoDepth()
             // 先取时钟位置并落状态，再写强制检查点，保证书签位置与冻结帧一致。
             val pos = currentPosition()
             playbackClock.reset(pos, clock.elapsedRealtime())
@@ -362,15 +369,21 @@ class OpenStereoController(
     fun togglePlay() {
         val s = _state.value
         if (activeSource == null || !s.isVideo) return
+        resumePlaybackVersion = null
 
         if (s.playing) {
+            val pos = currentPosition()
             audioActive = false
             audio?.pause()
             scheduler.removeCallbacks(renderTick)
-            val pos = currentPosition()
             playbackClock.reset(pos, clock.elapsedRealtime())
             _state.value = s.copy(playing = false, phase = Phase.PAUSED, positionMs = pos)
+            resetVideoDepth()
             forceCheckpoint()
+            val version = sourceVersion
+            scheduler.post {
+                if (version == sourceVersion && !_state.value.playing) renderFrame(exact = true)
+            }
             return
         }
 
@@ -682,6 +695,8 @@ class OpenStereoController(
         val uri = s.uri ?: return
         val now = clock.elapsedRealtime()
         if (!force && now - lastCheckpointElapsed < CHECKPOINT_INTERVAL_MS) return
+        // A one-time share is playable for this session, but cannot be reopened as a bookmark.
+        if (!checkpoints.isUriAccessible(uri)) return
 
         val entry = OpenResumeEntry(
             uri = uri,

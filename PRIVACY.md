@@ -8,10 +8,10 @@
 
 > 本文件是 OpenStereo v0.1 的隐私政策，结构对齐建造规格 SPEC §8.3。
 > 商店 / Vibe Lab 提交表单中的「隐私政策 URL」「联系邮箱」「数据收集声明」
-> 与本文件口径一致：本应用零权限、无网络、无账号 / 分析 / 广告，不收集任何个人数据。
+> 与本文件口径一致：本应用无需运行时权限、无网络、无账号 / 分析 / 广告，不收集任何个人数据。
 >
 > This is the privacy policy for OpenStereo v0.1. The store/Vibe Lab privacy
-> questionnaire uses the same statements: the app requests zero permissions, has
+> questionnaire uses the same statements: the app requests no runtime permissions, has
 > no network access, no account, analytics or ads, and collects no personal data.
 
 ---
@@ -51,7 +51,7 @@ OpenStereo 是一款**完全离线、免费、开源（MIT）**的 PICO 头显�
 
 ### 3. 本地保存的数据
 
-- 最近播放位置、静音及界面偏好存入应用私有的 `openstereo_settings`。每个片源另存转换开关、布局、强度、眼序、零视差平面、平滑开关、深度模式与所选深度图引用。配置键使用本地 URI 的 SHA-256，不向外部服务发送。推理使用的画面、深度与计时只驻留内存。
+- 最近播放位置、静音及界面偏好存入应用私有的 `openstereo_settings`。每个片源另存转换开关、布局、强度、眼序、零视差平面、平滑开关、深度模式与所选深度图引用。只有可再次访问的文件才写入配置。一次性分享只在当前会话内使用。配置键使用本地 URI 的 SHA-256，不向外部服务发送。推理使用的画面、深度与计时只驻留内存。
 - 对通过 SAF 打开的文档，应用可能持有系统授予的**持久化只读 URI 授权**，
   用于「继续上次」恢复；读取前会检查授权是否仍有效，失效时引导你重新选择。
   你可以在系统设置中清除应用数据或卸载应用来撤销全部授权。
@@ -132,7 +132,7 @@ player for PICO headsets:
 
 ### 3. Data stored on this device
 
-- The latest playback checkpoint, mute and interface preferences stay in app-private `openstereo_settings`. Per-file settings include conversion consent, layout, strength, eye order, convergence, stabilization, depth mode and the selected map reference. A local URI hash identifies each profile. Frames, inferred depth and timings stay in memory.
+- The latest playback checkpoint, mute and interface preferences stay in app-private `openstereo_settings`. Per-file settings include conversion consent, layout, strength, eye order, convergence, stabilization, depth mode and the selected map reference. Only a file that can be opened again gets a saved profile. A one-time share plays for the current session. A local URI hash identifies each profile. Frames, inferred depth and timings stay in memory.
 - For documents opened through SAF, the app may hold a system-granted
   **persistent read-only URI grant** used by "Resume last"; the grant is
   checked before use and an expired grant prompts you to re-pick the file.

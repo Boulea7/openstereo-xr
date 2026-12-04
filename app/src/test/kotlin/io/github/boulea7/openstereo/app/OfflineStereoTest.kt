@@ -85,6 +85,26 @@ class OfflineStereoTest {
         assertTrue(f.depth.closed)
     }
 
+    @Test fun oneTimeSharesCanRenderWithoutOverwritingDurableStereoPreferences() {
+        val f = ControllerFixtures()
+        f.media.isVideo = false
+        val stored = "content://media/stored"
+        val temporary = "content://media/temporary"
+        f.checkpoints.accessible = { it == stored }
+        val c = f.controller()
+        c.openMediaUri(stored)
+        f.drain()
+        c.openMediaUri(temporary)
+        f.drain()
+        c.setConversionEnabled(true)
+        f.drain()
+        c.checkpoint(force = true)
+        assertEquals(temporary, c.state.value.uri)
+        assertTrue(c.state.value.converting)
+        assertEquals(stored, f.checkpoints.last()!!.uri)
+        assertTrue(f.checkpoints.entries.none { it.uri == temporary })
+    }
+
     @Test fun packedSourcesCannotEnterNeuralOrMapModeViaAnOldPreference() {
         val f = ControllerFixtures()
         f.media.isVideo = false

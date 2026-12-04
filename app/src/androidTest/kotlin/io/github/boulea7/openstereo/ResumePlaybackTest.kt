@@ -224,6 +224,7 @@ class ResumePlaybackTest {
                 val previous = c.frame
                 if (c.playing) c.togglePlay()
                 if (!c.muted) c.toggleMute()
+                c.selectDepthMode(DepthMode.QUICK)
                 c.setDepthStrength(.72f)
                 if (!c.swapped) c.swapEyes()
                 if (!c.previewPair) c.togglePreviewPair()
@@ -334,9 +335,11 @@ class ResumePlaybackTest {
             main { c.enterPlayback() }
             open(c, d.photo, true)
             nextEyes(c,"strong comfort setting") { c.setDepthStrength(1f) }
-            val stereo = nextEyes(c,"map-derived pair", { c.hasMap && c.depthMode == DepthMode.MAP }) {
+            nextEyes(c,"map-derived pair", { c.hasMap && c.depthMode == DepthMode.MAP }) {
                 c.openMap(d.depth,persistableOffered = true)
             }
+            val stereo = nextEyes(c, "map with the far marker on the screen plane",
+                { c.controller.state.value.convergence == 0f }) { c.controller.setConvergence(0f) }
             assertEquals(Documents.WIDTH, stereo.width)
             assertEquals(Documents.HEIGHT, stereo.height)
             val near = markerX(stereo.left, stereo.width, Color.RED) - markerX(stereo.right, stereo.width, Color.RED)

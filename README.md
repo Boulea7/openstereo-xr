@@ -45,11 +45,11 @@
 
 ## 验证范围
 
-- 本批通过 210 项 JVM 单元与截图测试（含 45 分钟种子 soak 仿真
+- 本批通过 212 项 JVM 单元与截图测试（含 45 分钟种子 soak 仿真
   `OpenSoakSimulationTest` 与 20 帧以上 Roborazzi 真实 Compose 截图）、
   `spatial-lint --strict` 0 error、三个合规门禁与 12 项门禁夹具测试、
   `vibelab_check` FAIL 0、Debug/Release 构建与 APK 对齐/ABI/体积检查。
-- Android 35 arm64 模拟器实际运行了打包的 ZipDepth Base（LiteRT CPU），以本地样片生成不同的左右眼。对官方 PyTorch 的完整深度图作 CPU 对照，样片、镜像与固定噪声的相关系数均超过 0.99999，平均绝对误差均低于参考输出平均绝对值的 0.5%。
+- Android 35 arm64 模拟器通过全部 35 项仪器测试。实际播放器用打包的 ZipDepth Base（LiteRT CPU）将本地照片转为左右眼画面，关闭后逐像素恢复原画。视频在播放和暂停跳转后均得到模型输出。对官方 PyTorch 的完整深度图作 CPU 对照，样片、镜像与固定噪声的相关系数均超过 0.99999，平均绝对误差均低于参考输出平均绝对值的 0.5%。
 - **头显佩戴验收待完成**。
   真机三通道走查、双眼融合、ZipDepth / MiDaS P50/P95 时延、30 分钟 soak 的 PSS/句柄/温控
   采集与报告模板在 [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md)，
@@ -57,7 +57,7 @@
   [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)。
 - `app/src/androidTest/` 下有仪器测试类（另有专用 `MediaTestRunner` 与
   `InstrumentedControllerSupport` 支撑；覆盖解码、推理、音频同步、恢复、连播、
-  Manifest、模型资产等），需连接真机运行，不在无设备的 CI 中执行。
+  Manifest、模型资产等），可在 arm64 Android 模拟器或设备上运行。佩戴交互、双眼融合和热表现需要头显实测。
 
 ## 环境要求
 
@@ -163,7 +163,7 @@ python3 -I tools/vibelab_check.py . --apk app/build/outputs/apk/release/app-rele
 
 ## 模型准备与复现
 
-APK 内含两份未压缩的已校验模型。构建机可在首次准备时联网。已安装的应用全程离线，媒体、深度图和推理结果均留在设备上。每个文件分别记忆转换开关、布局、强度、眼序、零视差平面和时域平滑设置。
+APK 内含两份未压缩的已校验模型。构建机可在首次准备时联网。已安装的应用全程离线，媒体、深度图和推理结果均留在设备上。可再次访问的文件分别记忆转换开关、布局、强度、眼序、零视差平面和时域平滑设置。一次性分享只在当前会话播放，最近书签仍指向上一个可恢复的文件。
 
 | 模型 | 输入、权重 | 来源与许可 |
 | --- | --- | --- |
@@ -366,13 +366,13 @@ bash scripts/check-ip-gate.sh && bash scripts/zero-leak-audit.sh && bash scripts
 .venv/bin/python tools/make_app_icons.py --check
 ```
 
-**Verification.** The 210 JVM and screenshot tests include the seed-20261204 45-minute bounded soak simulation
+**Verification.** The 212 JVM and screenshot tests include the seed-20261204 45-minute bounded soak simulation
 (`OpenSoakSimulationTest`: 2700 ticks, five Store/Controller rebuilds, two force-stop
 recoveries, real file round-trips) and 20+ Roborazzi/Robolectric real Compose frames
 committed under `store/screens/`; `spatial-lint --strict` reports 0
 errors/0 warnings; the Vibe Lab checker reports FAIL 0; the three compliance gates and
 12 gate self-tests pass; Debug/Release APKs build and pass zipalign `-P 16` and 16 KB
-ELF alignment. An Android 35 arm64 emulator ran the packaged ZipDepth on CPU and produced distinct eyes. The CPU export matched the official PyTorch model on all three parity fixtures (correlation above 0.99999). **Still awaiting a worn headset:**
+ELF alignment. All 35 instrumentation tests passed on an Android 35 arm64 emulator. The production player ran the packaged ZipDepth on CPU, produced stereo from a photo, and restored its exact pixels when disabled. The video path published model output during playback and after a paused seek. The CPU export matched the official PyTorch model on all three parity fixtures (correlation above 0.99999). **Still awaiting a worn headset:**
 on-device gaze/pinch/controller walkthrough, binocular fusion and eye-order acceptance
 with the L/R marks, ZipDepth / MiDaS P50/P95 latency and fps on SM8850P, the 30-minute headset
 soak with PSS/fd/thermal sampling, and signed store release. The protocol and
