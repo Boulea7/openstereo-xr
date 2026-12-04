@@ -31,6 +31,8 @@ import io.github.boulea7.openstereo.app.OpenStereoController
 import io.github.boulea7.openstereo.app.OpenState
 import io.github.boulea7.openstereo.i18n.OpenCopy
 import io.github.boulea7.openstereo.platform.findOpenActivity
+import io.github.boulea7.openstereo.spatial.LocalOpenHapticPort
+import io.github.boulea7.openstereo.spatial.rememberOpenHaptics
 import io.github.boulea7.openstereo.stereo.StereoSurface
 import io.github.boulea7.openstereo.tokens.OpenTokens
 import io.github.boulea7.openstereo.tokens.openGlassSurface
@@ -103,7 +105,10 @@ fun PlayerWindow(controller: OpenStereoController) {
 
     val frameBitmap = remember(pair) { pair?.toSbsBitmap() }
 
-    CompositionLocalProvider(LocalOpenPicker provides picker) {
+    CompositionLocalProvider(
+        LocalOpenPicker provides picker,
+        LocalOpenHapticPort provides rememberOpenHaptics(),
+    ) {
         PlayerScreenContent(
             state = state,
             copy = copy,
@@ -204,6 +209,7 @@ private fun PlayerTopBar(
     copy: OpenCopy,
     actions: PlayerActions,
 ) {
+    val haptics = LocalOpenHapticPort.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -246,25 +252,37 @@ private fun PlayerTopBar(
             OpenIconButton(
                 icon = OpenIcons.Swap,
                 contentDescription = copy.swapDesc(if (state.swapped) copy.onState else copy.offState),
-                onClick = actions.onSwap,
+                onClick = {
+                    haptics.confirmSelection()
+                    actions.onSwap()
+                },
                 selected = state.swapped,
             )
             OpenIconButton(
                 icon = OpenIcons.EyePair,
                 contentDescription = copy.pairDesc(if (state.previewPair) copy.onState else copy.offState),
-                onClick = actions.onTogglePair,
+                onClick = {
+                    haptics.confirmSelection()
+                    actions.onTogglePair()
+                },
                 selected = state.previewPair,
             )
             OpenGhostButton(
                 text = copy.adjust,
-                onClick = actions.onAdjust,
+                onClick = {
+                    haptics.commitPinch()
+                    actions.onAdjust()
+                },
                 leadingIcon = OpenIcons.Adjust,
                 contentDescription = copy.settingsDesc,
             )
             OpenIconButton(
                 icon = OpenIcons.Close,
                 contentDescription = copy.closePlayerWindow,
-                onClick = actions.onClose,
+                onClick = {
+                    haptics.commitPinch()
+                    actions.onClose()
+                },
             )
         }
     }

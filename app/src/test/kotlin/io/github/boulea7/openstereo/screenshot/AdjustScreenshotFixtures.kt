@@ -15,7 +15,8 @@ import io.github.boulea7.openstereo.app.Phase
 import io.github.boulea7.openstereo.i18n.OpenCopy
 import io.github.boulea7.openstereo.i18n.OpenCopyEn
 import io.github.boulea7.openstereo.i18n.OpenCopyZh
-import io.github.boulea7.openstereo.ui.LocalOpenHaptics
+import io.github.boulea7.openstereo.spatial.LocalOpenHapticPort
+import io.github.boulea7.openstereo.spatial.NoopOpenHaptics
 import io.github.boulea7.openstereo.ui.LocalOpenPicker
 import io.github.boulea7.openstereo.ui.legal.LegalScreen
 import io.github.boulea7.openstereo.ui.legal.OpenLegalDoc
@@ -154,7 +155,7 @@ object AdjustScreenshotFixtures {
     ) {
         CompositionLocalProvider(
             LocalOpenPicker provides OpenScreenFixtures.FakeOpenPicker(),
-            LocalOpenHaptics provides OpenScreenFixtures.NoopHaptics,
+            LocalOpenHapticPort provides NoopOpenHaptics,
         ) {
             Box(
                 modifier = Modifier

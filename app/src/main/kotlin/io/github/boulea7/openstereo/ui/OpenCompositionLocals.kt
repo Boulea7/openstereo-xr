@@ -25,22 +25,3 @@ object NoopOpenPicker : OpenPicker {
     override fun pickMedia() = Unit
     override fun pickDepth() = Unit
 }
-
-/**
- * 触觉反馈接缝：v0.1 不申请 VIBRATE 权限（Manifest 零权限契约），生产默认
- * [NoopOpenHaptics]；接口保留给后续经系统能力 / 手柄触觉的增强，截图注入同一 Noop。
- */
-interface OpenHaptics {
-    /** 普通点选确认（卡片 / 按钮）。 */
-    fun tap()
-
-    /** 重要动作确认（打开 / 恢复）。 */
-    fun confirm()
-}
-
-val LocalOpenHaptics = staticCompositionLocalOf<OpenHaptics> { NoopOpenHaptics }
-
-object NoopOpenHaptics : OpenHaptics {
-    override fun tap() = Unit
-    override fun confirm() = Unit
-}

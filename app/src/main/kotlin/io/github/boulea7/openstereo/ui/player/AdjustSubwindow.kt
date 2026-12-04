@@ -46,6 +46,8 @@ import io.github.boulea7.openstereo.app.OpenState
 import io.github.boulea7.openstereo.core.StrengthPreset
 import io.github.boulea7.openstereo.depth.DepthModelGate
 import io.github.boulea7.openstereo.i18n.OpenCopy
+import io.github.boulea7.openstereo.spatial.HapticAction
+import io.github.boulea7.openstereo.spatial.LocalOpenHapticPort
 import io.github.boulea7.openstereo.tokens.OpenTokens
 import io.github.boulea7.openstereo.tokens.openGlassSurface
 import io.github.boulea7.openstereo.ui.LocalOpenPicker
@@ -147,6 +149,7 @@ fun AdjustContent(
 ) {
     val panel = remember { AdjustPanelState(initialStrength = state.strength) }
     var sliderValue by remember { mutableStateOf(state.strength) }
+    val haptics = LocalOpenHapticPort.current
 
     // 控制器权威状态回流（预设 / 对比 / 恢复 / 模式回退）；拖拽中不覆盖本地预览。
     LaunchedEffect(state.strength, state.comparing, state.swapped, state.previewPair) {
@@ -157,6 +160,14 @@ fun AdjustContent(
             pairPreview = state.previewPair,
         )
         if (!panel.dragging) sliderValue = state.strength
+    }
+
+    // WP8：错误回执（map_aspect / model_unavailable 等）走 HapticPolicy 的
+    // MAP_ERROR 刻意模式；截图树注入 NoopOpenHaptics，生产为 SpatialOpenHaptics。
+    LaunchedEffect(state.errorKey) {
+        if (!state.errorKey.isNullOrBlank()) {
+            haptics.cue(HapticAction.MAP_ERROR)
+        }
     }
 
     Column(
@@ -188,7 +199,10 @@ fun AdjustContent(
             OpenIconButton(
                 icon = OpenIcons.Close,
                 contentDescription = copy.closeDesc,
-                onClick = actions.onClose,
+                onClick = {
+                    haptics.commitPinch()
+                    actions.onClose
+                },
                 iconSize = 22,
             )
         }
@@ -220,7 +234,10 @@ fun AdjustContent(
                         ),
                     ),
                     selected = state.depthMode,
-                    onSelect = actions.onSelectMode,
+                    onSelect = { mode ->
+                        haptics.confirmSelection()
+                        actions.onSelectMode(mode)
+                    },
                     groupContentDescription = copy.depthMode,
                 )
 
@@ -246,12 +263,14 @@ fun AdjustContent(
                             sliderValue = final
                             actions.onStrengthLive(final)
                         }
+                        haptics.commitPinch()
                         actions.onStrengthCommit()
                     },
                     onKeyAdjust = { deltaRatio, _ ->
                         val next = panel.keyStep(deltaRatio)
                         sliderValue = next
                         actions.onStrengthLive(next)
+                        haptics.commitPinch()
                         actions.onStrengthCommit()
                     },
                 )
@@ -267,6 +286,7 @@ fun AdjustContent(
                         onClick = {
                             val value = panel.selectPreset(StrengthPreset.COMFORT)
                             sliderValue = value
+                            haptics.confirmSelection()
                             actions.onPreset(StrengthPreset.COMFORT)
                         },
                         modifier = Modifier.weight(1f),
@@ -277,6 +297,7 @@ fun AdjustContent(
                         onClick = {
                             val value = panel.selectPreset(StrengthPreset.STANDARD)
                             sliderValue = value
+                            haptics.confirmSelection()
                             actions.onPreset(StrengthPreset.STANDARD)
                         },
                         modifier = Modifier.weight(1f),
@@ -287,6 +308,7 @@ fun AdjustContent(
                         onClick = {
                             val value = panel.selectPreset(StrengthPreset.STRONG)
                             sliderValue = value
+                            haptics.confirmSelection()
                             actions.onPreset(StrengthPreset.STRONG)
                         },
                         modifier = Modifier.weight(1f),
@@ -298,6 +320,7 @@ fun AdjustContent(
                     onClick = {
                         val shown = panel.toggleCompare()
                         sliderValue = shown
+                        haptics.confirmSelection()
                         actions.onToggleCompare()
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -309,7 +332,10 @@ fun AdjustContent(
                 OpenSwitchRow(
                     label = copy.swapEyes,
                     checked = state.swapped,
-                    onCheckedChange = { actions.onToggleSwap() },
+                    onCheckedChange = {
+                        haptics.confirmSelection()
+                        actions.onToggleSwap()
+                    },
                     semanticsDescription = copy.swapDesc(
                         if (state.swapped) copy.onState else copy.offState,
                     ),
@@ -317,7 +343,10 @@ fun AdjustContent(
                 OpenSwitchRow(
                     label = copy.pairPreview,
                     checked = state.previewPair,
-                    onCheckedChange = { actions.onTogglePair() },
+                    onCheckedChange = {
+                        haptics.confirmSelection()
+                        actions.onTogglePair()
+                    },
                     semanticsDescription = copy.pairDesc(
                         if (state.previewPair) copy.onState else copy.offState,
                     ),
@@ -344,7 +373,10 @@ fun AdjustContent(
                     val mapActive = state.depthMode == DepthMode.MAP
                     OpenGhostButton(
                         text = if (mapActive) copy.mapReplace else copy.mapPick,
-                        onClick = actions.onPickDepth,
+                        onClick = {
+                            haptics.commitPinch()
+                            actions.onPickDepth()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = OpenIcons.Photo,
                         contentDescription = if (mapActive) copy.mapReplace else copy.mapPick,
@@ -352,7 +384,10 @@ fun AdjustContent(
                     if (mapActive) {
                         OpenGhostButton(
                             text = copy.mapRemove,
-                            onClick = actions.onRemoveMap,
+                            onClick = {
+                                haptics.destructiveConfirm()
+                                actions.onRemoveMap()
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             leadingIcon = OpenIcons.Close,
                             danger = true,

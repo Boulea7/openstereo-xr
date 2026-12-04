@@ -27,7 +27,8 @@
 | WP5 W1 媒体库 | 白色玻璃组件库 `OpenUiKit`、`LibraryScreen`（选片 / 样片 / 继续观看 / 引导 / 空态 / 错误）、设置子窗与首批 Roborazzi 帧 | 已落地 |
 | WP6 W2 放映窗 | `PlayerWindow` + `StereoSurface`（SBS 分眼 / 对照）、播放控制条、键盘路由、媒体 / 音频 Android 适配器与截图帧 | 已落地 |
 | WP7 深度与调整 | `depth/DepthProviders.kt`（QUICK 先验 / MiDaS MODEL 专用线程 + 120ms 节流回执 / MAP 灰度图 ±2% 宽高比 / 路由回退）、`AdjustSubwindow`（模式分段、模型门禁与状态回执、强度滑块键盘等价、三预设、对比、眼序 / 对照开关、深度图选择）、`SettingsSubwindow` 高对比 / 减动效 / 关于 0.1.0 / 源码入口、`OpenSettingsStore` 持久化、Legal 资产守卫与 11 张新 Roborazzi 帧 | 已落地，`testDebugUnitTest` 全绿 + `assembleDebug` 通过 |
-| WP8+ | 空间布局契约 / 触觉端口 / 窗口与焦点守卫、真机 soak、商店海报与详情物料、v0.2 全源播放器 | 进行中 / 待办 |
+| WP8 空间契约与触觉 | `spatial/StereoLayoutPolicy`（偶数帧宽 / pair·display 宽高比 / swap 眼序映射 / 2% 视差硬限）、`spatial/OpenHaptics`（ZeroHover 全 None 配置、`OpenHapticPort` 三通道 + `HapticAction`/`HapticPolicy` 九动作脉冲、PICO `SpatialOpenHaptics` try/catch）、两个 WindowContainer 注入 ZeroHover、WP6/WP7 提交点接触觉、`InteractionFocusGuardTest`（SPEC §6.5 九操作）与 `WindowTopologyTest`（双容器 / Manifest / vibelab 三方一致） | 已落地，全量测试 + `assembleDebug` + `recordStoreScreens` 通过，spatial-lint strict 0 |
+| WP9+ | 真机 soak（融合观看、MiDaS 时延、眼序标记片、三通道输入矩阵）、Release 云构建签名、商店终稿文案、v0.2 全源播放器 | 待办 |
 
 W1 媒体库与 W2 放映窗已是**真实功能树**（SAF 选片、样片、控制器状态机、
 StereoImage 分眼、播放控制与原声），不再是占位壳；WP7 起调整 / 设置为

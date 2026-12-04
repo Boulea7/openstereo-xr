@@ -17,9 +17,9 @@ import io.github.boulea7.openstereo.data.OpenResumeEntry
 import io.github.boulea7.openstereo.i18n.OpenCopy
 import io.github.boulea7.openstereo.i18n.OpenCopyEn
 import io.github.boulea7.openstereo.i18n.OpenCopyZh
-import io.github.boulea7.openstereo.ui.LocalOpenHaptics
+import io.github.boulea7.openstereo.spatial.LocalOpenHapticPort
+import io.github.boulea7.openstereo.spatial.NoopOpenHaptics
 import io.github.boulea7.openstereo.ui.LocalOpenPicker
-import io.github.boulea7.openstereo.ui.OpenHaptics
 import io.github.boulea7.openstereo.ui.OpenPicker
 import io.github.boulea7.openstereo.ui.library.LibraryScreen
 import io.github.boulea7.openstereo.ui.library.OpenLibraryActions
@@ -27,7 +27,7 @@ import io.github.boulea7.openstereo.ui.settings.SettingsContent
 
 /**
  * WP5 Roborazzi 确定性夹具：直接构造 [OpenState] 与双语 [OpenCopy]，
- * 注入假 [OpenPicker] / [OpenHaptics]，渲染真实的内部树
+ * 注入假 [OpenPicker] / [NoopOpenHaptics]，渲染真实的内部树
  * （[LibraryScreen] / [SettingsContent]），不挂载 Spatial 窗口宿主、
  * 不启动 Activity / 控制器 / 解码器。
  *
@@ -118,12 +118,6 @@ object OpenScreenFixtures {
         }
     }
 
-    /** NoopHaptics：截图树不触发任何触觉 / 音效。 */
-    object NoopHaptics : OpenHaptics {
-        override fun tap() = Unit
-        override fun confirm() = Unit
-    }
-
     /** 记录全部动作的 W1 actions（默认空实现 + 计数器）。 */
     class RecordingLibraryActions {
         var sampleOpens: Int = 0
@@ -151,7 +145,7 @@ object OpenScreenFixtures {
         )
     }
 
-    /** W1 真实 LibraryScreen 树 + 假 picker / NoopHaptics + 冷背景宿主。 */
+    /** W1 真实 LibraryScreen 树 + 假 picker / NoopOpenHaptics + 冷背景宿主。 */
     @Composable
     fun LibraryFrame(
         copy: OpenCopy,
@@ -161,7 +155,7 @@ object OpenScreenFixtures {
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalOpenPicker provides picker,
-            LocalOpenHaptics provides NoopHaptics,
+            LocalOpenHapticPort provides NoopOpenHaptics,
         ) {
             Box(modifier = Modifier.fillMaxSize().background(CoolBackdrop)) {
                 LibraryScreen(state = state, copy = copy, actions = actions)

@@ -37,6 +37,7 @@ import io.github.boulea7.openstereo.app.OpenState
 import io.github.boulea7.openstereo.core.KeyCodes
 import io.github.boulea7.openstereo.core.PlaybackPolicy
 import io.github.boulea7.openstereo.i18n.OpenCopy
+import io.github.boulea7.openstereo.spatial.LocalOpenHapticPort
 import io.github.boulea7.openstereo.tokens.OpenTokens
 import io.github.boulea7.openstereo.ui.components.OpenGlassCard
 import io.github.boulea7.openstereo.ui.components.OpenIconButton
@@ -70,6 +71,7 @@ fun PlaybackBar(
     // 状态机自身的 sink 计数由 PlayerControlsStateTest 单独锁定。
     val barState = remember { PlaybackBarState() }
     var dragRatio by remember(initialDragRatio) { mutableStateOf(initialDragRatio) }
+    val haptics = LocalOpenHapticPort.current
 
     val displayRatio = dragRatio
         ?: PlaybackBarState.positionToRatio(state.positionMs, state.durationMs)
@@ -99,7 +101,10 @@ fun PlaybackBar(
             OpenIconButton(
                 icon = if (state.playing) OpenIcons.Pause else OpenIcons.Play,
                 contentDescription = copy.playPauseDesc,
-                onClick = onTogglePlay,
+                onClick = {
+                    haptics.confirmSelection()
+                    onTogglePlay()
+                },
                 variant = OpenIconButtonVariant.PRIMARY,
                 iconSize = 28,
                 modifier = Modifier.onFocusChanged {
@@ -124,7 +129,10 @@ fun PlaybackBar(
                 onDragEnd = {
                     val target = barState.finishDrag(state.durationMs)
                     dragRatio = null
-                    if (target != null) onSeek(target)
+                    if (target != null) {
+                        haptics.commitPinch()
+                        onSeek(target)
+                    }
                 },
                 onDragCancel = {
                     barState.cancelDrag()

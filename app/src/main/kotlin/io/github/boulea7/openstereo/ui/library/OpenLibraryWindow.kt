@@ -11,23 +11,23 @@ import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import io.github.boulea7.openstereo.OpenApplication
 import io.github.boulea7.openstereo.app.OpenStereoController
-import io.github.boulea7.openstereo.ui.LocalOpenHaptics
+import io.github.boulea7.openstereo.spatial.LocalOpenHapticPort
+import io.github.boulea7.openstereo.spatial.rememberOpenHaptics
 import io.github.boulea7.openstereo.ui.LocalOpenPicker
-import io.github.boulea7.openstereo.ui.NoopOpenHaptics
 import io.github.boulea7.openstereo.ui.OpenPicker
 import io.github.boulea7.openstereo.ui.settings.SettingsSubwindow
 import io.github.boulea7.openstereo.ui.player.openPlayerWindow
 import io.github.boulea7.openstereo.platform.findOpenActivity
 
 /**
- * W1 主库窗生产宿主（WP5）：从 [OpenApplication] 取进程级控制器，收集
+ * W1 主库窗生产宿主（WP5 / WP8）：从 [OpenApplication] 取进程级控制器，收集
  * [io.github.boulea7.openstereo.app.OpenState]，提供 [LocalOpenPicker]
  * （经 [findOpenActivity] 调 [io.github.boulea7.openstereo.platform.OpenActivity]
- * 的 SAF launcher）与 Noop 触觉接缝，渲染 [LibraryScreen]，并在
+ * 的 SAF launcher）与 WP8 刻意触觉端口（PICO 手柄脉冲；ZeroHover 配置在
+ * OpenStereoApp 层关闭系统自动震动），渲染 [LibraryScreen]，并在
  * `settingsOpen` 时挂载原生 [SettingsSubwindow]。
  *
- * 样片 / 恢复动作先更新控制器，再经 SpatialNavigator 幂等打开 W2 放映窗
- * （W2 内容在 WP6 替换占位树）。
+ * 样片 / 恢复动作先更新控制器，再经 SpatialNavigator 幂等打开 W2 放映窗。
  */
 @Composable
 fun OpenLibraryWindow(controller: OpenStereoController) {
@@ -51,7 +51,7 @@ fun OpenLibraryWindow(controller: OpenStereoController) {
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalOpenPicker provides picker,
-        LocalOpenHaptics provides NoopOpenHaptics,
+        LocalOpenHapticPort provides rememberOpenHaptics(),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             LibraryScreen(

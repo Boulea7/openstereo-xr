@@ -35,7 +35,7 @@ import io.github.boulea7.openstereo.app.SampleKind
 import io.github.boulea7.openstereo.i18n.OpenCopy
 import io.github.boulea7.openstereo.tokens.OpenTokens
 import io.github.boulea7.openstereo.tokens.openGlassSurface
-import io.github.boulea7.openstereo.ui.LocalOpenHaptics
+import io.github.boulea7.openstereo.spatial.LocalOpenHapticPort
 import io.github.boulea7.openstereo.ui.LocalOpenPicker
 import io.github.boulea7.openstereo.ui.components.OpenErrorBanner
 import io.github.boulea7.openstereo.ui.openErrorText
@@ -76,7 +76,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val picker = LocalOpenPicker.current
-    val haptics = LocalOpenHaptics.current
+    val haptics = LocalOpenHapticPort.current
 
     Column(
         modifier = modifier
@@ -109,7 +109,7 @@ fun LibraryScreen(
                     entry = entry,
                     copy = copy,
                     onResume = {
-                        haptics.confirm()
+                        haptics.commitPinch()
                         actions.onResume()
                     },
                     onDismiss = actions.onDismissResume,
@@ -123,7 +123,7 @@ fun LibraryScreen(
             OpenPrimaryButton(
                 text = copy.openFile,
                 onClick = {
-                    haptics.confirm()
+                    haptics.commitPinch()
                     picker.pickMedia()
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -141,7 +141,7 @@ fun LibraryScreen(
             SamplesGrid(
                 copy = copy,
                 onOpenSample = { kind ->
-                    haptics.tap()
+                    haptics.commitPinch()
                     actions.onOpenSample(kind)
                 },
             )
@@ -150,7 +150,7 @@ fun LibraryScreen(
                 EmptyState(
                     copy = copy,
                     onOpenFile = {
-                        haptics.tap()
+                        haptics.commitPinch()
                         picker.pickMedia()
                     },
                 )
