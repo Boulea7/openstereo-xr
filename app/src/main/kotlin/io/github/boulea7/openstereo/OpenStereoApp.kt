@@ -1,8 +1,9 @@
 package io.github.boulea7.openstereo
 
 import androidx.compose.ui.unit.dp
-import io.github.boulea7.openstereo.ui.OpenLibraryPlaceholder
 import io.github.boulea7.openstereo.ui.OpenPlayerPlaceholder
+import io.github.boulea7.openstereo.ui.library.OpenLibraryWindow
+import io.github.boulea7.openstereo.ui.library.rememberOpenStereoController
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
 import com.pico.spatial.ui.foundation.dsl.Form
@@ -22,12 +23,14 @@ const val OPENSTEREO_PLAYER_WINDOW_ID = "openstereo_player"
  *
  * 1. [DefaultWindowContainer] — W1 main library window (Manifest meta
  *    MainPlanarWindow, style=1 Planar, 1040x740 dp, dynamic world scale,
- *    material background), hosting the bilingual library skeleton in WP1
- *    and the full OpenStereoScreen from WP3 onward.
+ *    material background). WP5 hosts the full white-glass [OpenLibraryWindow]
+ *    (brand bar / open CTA / samples / resume card / guide / empty state /
+ *    error banner / settings Subwindow).
  * 2. [WindowContainer] with id [OPENSTEREO_PLAYER_WINDOW_ID] — W2 player
  *    window (1180x860 dp, Planar, Dynamic world scale, material background),
- *    opened at runtime by the controller/navigator once a media item is
- *    selected; WP1 ships its placeholder content.
+ *    opened at runtime via the SpatialNavigator once a media item is selected;
+ *    WP5 keeps the WP1 placeholder and WP6 replaces it with the real
+ *    StereoSurface + playback bar tree.
  *
  * Both windows wrap their content in [PicoTheme] so PICO design controls
  * inherit the Spatial theme and the gaze-hover / pinch input chain.
@@ -35,7 +38,7 @@ const val OPENSTEREO_PLAYER_WINDOW_ID = "openstereo_player"
 fun openStereoApp(scope: SpatialAppScope) = with(scope) {
     DefaultWindowContainer {
         PicoTheme {
-            OpenLibraryPlaceholder()
+            OpenLibraryWindow(rememberOpenStereoController())
         }
     }
 

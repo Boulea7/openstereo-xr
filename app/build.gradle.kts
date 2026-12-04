@@ -47,7 +47,7 @@ android {
             // return defaults instead of throwing for unused framework calls.
             isReturnDefaultValues = true
             // Merged manifest/resources on the unit-test classpath (Roborazzi
-            // screenshot tests are enabled in WP5).
+            // screenshot tests render the real Compose tree under Robolectric).
             isIncludeAndroidResources = true
         }
     }
@@ -77,11 +77,69 @@ dependencies {
 
     testImplementation(libs.junit)
 
+    // JVM Compose screenshot pipeline for the real W1/W2 window content
+    // (app/src/test/kotlin/.../screenshot/). Roborazzi hosts the real Compose
+    // tree in a Robolectric Activity and writes PNGs; nothing is packaged.
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+
     // Instrumented tests (WP4 migration of the stereo-viewer device suites plus
     // manifest/asset guards). MediaTestRunner never opens a Spatial window.
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation(libs.androidx.test.core)
+}
+
+// Directory the screenshot tests write real-w1/w2-*.png into. The
+// recordStoreScreens task points it at store/screens (committed store assets);
+// plain testDebugUnitTest runs keep the default under app/build/store-screens so
+// the normal unit-test task never mutates tracked store images.
+val storeScreensDir: String =
+    (project.findProperty("storeScreensDir")?.toString()
+        ?: layout.buildDirectory.dir("store-screens").get().asFile.absolutePath)
+
+tasks.withType<Test>().configureEach {
+    // Robolectric's interceptors reflect on JDK internals (FileDescriptor etc.)
+    // when running on JDK 21; open the modules they touch.
+    jvmArgs(
+        "--add-opens=java.base/java.io=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang=ALL-UNNAMED",
+        "--add-opens=java.base/java.util=ALL-UNNAMED",
+    )
+    // Roborazzi only rasterizes when record mode is on; without the Roborazzi
+    // Gradle plugin these properties are not set and captureRoboImage() silently
+    // no-ops. The screenshot tests always capture (their assertions fail if no
+    // PNG is produced).
+    systemProperty("roborazzi.test.record", "true")
+    if (name == "testDebugUnitTest") {
+        systemProperty("store.screens.dir", storeScreensDir)
+    }
+}
+
+// Convenience entry point: render only the Roborazzi screenshot tests and write
+// the PNGs straight into store/screens/. Usage:
+//   JAVA_HOME=... ANDROID_HOME=... ./gradlew --offline :app:recordStoreScreens
+tasks.register<Test>("recordStoreScreens") {
+    group = "store"
+    description = "Render the real W1 library / W2 player Compose frames on the JVM into store/screens/real-*.png."
+    val unitTest = tasks.named("testDebugUnitTest").get() as Test
+    testClassesDirs = unitTest.testClassesDirs
+    classpath = unitTest.classpath
+    workingDir = project.projectDir
+    useJUnit()
+    filter {
+        includeTestsMatching("io.github.boulea7.openstereo.screenshot.*")
+    }
+    systemProperty("store.screens.dir", rootProject.file("store/screens").absolutePath)
+    jvmArgs("-Xmx2048m", "-Dfile.encoding=UTF-8")
+    testLogging {
+        events(org.gradle.api.tasks.testing.logging.TestLogEvent.PASSED,
+            org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED,
+            org.gradle.api.tasks.testing.logging.TestLogEvent.SKIPPED)
+        showStandardStreams = true
+    }
 }
 
 // Required by PICO Spatial BOM so upstream Compose UI artifacts do not collide

@@ -39,6 +39,8 @@ interface OpenCopy {
     val sampleMotionMeta: String
     val sampleSyncName: String
     val sampleSyncMeta: String
+    /** 样片卡无障碍描述，参数为片名与 meta（两语分隔符不同）。 */
+    val sampleCardDesc: (name: String, meta: String) -> String
 
     // ---- 最近恢复卡 ----
     /** 恢复卡标题。 */
@@ -144,11 +146,19 @@ interface OpenCopy {
     // ---- 无障碍与关于 ----
     val highContrast: String
     val reduceMotion: String
+    /** 设置 Subwindow 中外观 / 无障碍分组标题。 */
+    val settingsAppearance: String
     val languageRow: String
     val about: String
     val privacyRow: String
     val thirdPartyRow: String
     val legalTitle: String
+    /** 法律面板中随包许可文本列表的分区标题。 */
+    val legalLicensesHeading: String
+    /** 应用内隐私面板正文（与仓库 PRIVACY.md 的核心承诺同口径，不含发布占位符）。 */
+    val privacyPanelBody: String
+    /** 隐私面板返回按钮的语义描述。 */
+    val privacyBackDesc: String
 }
 
 /** 简体中文文案（系统语言 zh* 时使用）。 */
@@ -166,6 +176,8 @@ object OpenCopyZh : OpenCopy {
     override val sampleMotionMeta: String = "4 秒 · 480×270 · 原创无音轨"
     override val sampleSyncName: String = "声画同步"
     override val sampleSyncMeta: String = "4 秒 · 480×270 · 含声音标记"
+    override val sampleCardDesc: (name: String, meta: String) -> String =
+        { name, meta -> "$name，$meta" }
 
     override val resumeCardTitle: String = "继续观看"
     override val resumeContinue: (name: String) -> String = { name -> "继续上次：$name" }
@@ -240,11 +252,22 @@ object OpenCopyZh : OpenCopy {
 
     override val highContrast: String = "实底高对比面板"
     override val reduceMotion: String = "减少动效"
+    override val settingsAppearance: String = "外观与无障碍"
     override val languageRow: String = "语言：跟随系统（中文 / English）"
     override val about: String = "关于 OpenStereo"
     override val privacyRow: String = "隐私政策"
     override val thirdPartyRow: String = "第三方许可"
     override val legalTitle: String = "许可与合规"
+    override val legalLicensesHeading: String = "随包模型与组件许可"
+    override val privacyPanelBody: String =
+        "OpenStereo 完全离线、免费、开源（MIT）。\n\n" +
+            "· 不声明 INTERNET 权限，Manifest 不含任何 uses-permission，应用在系统层面无法访问网络；\n" +
+            "· 没有账号、登录、统计 SDK、广告 SDK 或崩溃上报；\n" +
+            "· 你选择的照片与视频、深度估计与 DIBR 立体合成全部在设备本地完成，媒体不会离开头显；\n" +
+            "· 播放位置、强度、眼序与设置只写入应用私有 SharedPreferences，allowBackup=false；\n" +
+            "· 通过系统文件选择器或「打开方式」当场授权单个文档，可在系统设置中清除数据或卸载以撤销全部授权。\n\n" +
+            "完整隐私政策见仓库 PRIVACY.md。"
+    override val privacyBackDesc: String = "返回设置"
 }
 
 /** English copy (default for non-Chinese system languages). */
@@ -262,6 +285,8 @@ object OpenCopyEn : OpenCopy {
     override val sampleMotionMeta: String = "4 s · 480×270 · Original, no audio"
     override val sampleSyncName: String = "Sound & motion"
     override val sampleSyncMeta: String = "4 s · 480×270 · With sound markers"
+    override val sampleCardDesc: (name: String, meta: String) -> String =
+        { name, meta -> "$name, $meta" }
 
     override val resumeCardTitle: String = "Continue watching"
     override val resumeContinue: (name: String) -> String = { name -> "Resume: $name" }
@@ -340,11 +365,22 @@ object OpenCopyEn : OpenCopy {
 
     override val highContrast: String = "Solid high-contrast panels"
     override val reduceMotion: String = "Reduce motion"
+    override val settingsAppearance: String = "Appearance & accessibility"
     override val languageRow: String = "Language: follow system (中文 / English)"
     override val about: String = "About OpenStereo"
     override val privacyRow: String = "Privacy policy"
     override val thirdPartyRow: String = "Third-party licenses"
     override val legalTitle: String = "Licenses & legal"
+    override val legalLicensesHeading: String = "Bundled model & component licenses"
+    override val privacyPanelBody: String =
+        "OpenStereo is fully offline, free and open source (MIT).\n\n" +
+            "· It declares no INTERNET permission and the Manifest contains no uses-permission, so the app cannot reach the network at the system level;\n" +
+            "· There are no accounts, sign-in, analytics SDKs, ad SDKs or crash reporting;\n" +
+            "· The photos and videos you choose, depth estimation and DIBR stereo compositing all run on-device; media never leaves the headset;\n" +
+            "· Playback position, strength, eye order and settings are stored only in app-private SharedPreferences, with allowBackup=false;\n" +
+            "· The system file picker or Open-with grants access to one document at a time; clear app data or uninstall to revoke every grant.\n\n" +
+            "The full privacy policy is in PRIVACY.md in the repository."
+    override val privacyBackDesc: String = "Back to settings"
 }
 
 /**

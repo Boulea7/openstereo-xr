@@ -210,6 +210,30 @@ class OpenStereoController(
         }
     }
 
+    /**
+     * Activity SAF / VIEW / SEND 外部入口（WP5 picker / WP6 intent）。
+     * [media]=true 打开为照片或视频（videoHint=null，解码器按实际字节判定）；
+     * [media]=false 打开为外部灰度深度图。持久 URI 授权由 Activity / CheckpointStore 处理。
+     */
+    fun openExternal(uri: String, media: Boolean = true) {
+        if (released) return
+        if (!media) {
+            openDepthMap(uri)
+            return
+        }
+        openMediaUri(uri, videoHint = null)
+    }
+
+    /** SAF 选择器无法拉起（宿主未就绪 / 系统拒绝）时置可读错误态，不崩溃。 */
+    fun reportPickerLaunchFailed() {
+        if (released) return
+        _state.value = _state.value.copy(
+            phase = Phase.ERROR,
+            loading = false,
+            errorKey = ERR_MEDIA_UNREADABLE,
+        )
+    }
+
     /** 「继续上次 / 重新打开」：先做授权校验，失效置 uri_expired。 */
     fun resumeLast() {
         val entry = _state.value.resume ?: checkpoints.load() ?: return
@@ -516,6 +540,11 @@ class OpenStereoController(
     /** 请求打开 W2 播放窗口（实际 WindowContainer 由 UI/导航层挂载）。 */
     fun requestOpenPlayer() {
         _state.value = _state.value.copy(playerWindowOpen = true)
+    }
+
+    /** UI 导航层在 W2 容器实际打开 / 关闭后回写可见性。 */
+    fun setPlayerWindowVisible(visible: Boolean) {
+        _state.value = _state.value.copy(playerWindowOpen = visible)
     }
 
     fun setGuideDismissed(dismissed: Boolean) {
