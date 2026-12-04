@@ -52,7 +52,7 @@ fun ResumeCard(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(OpenTokens.Ink1),
+                    .background(OpenTokens.PrimaryFill),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

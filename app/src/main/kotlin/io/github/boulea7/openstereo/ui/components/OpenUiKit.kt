@@ -60,7 +60,7 @@ import io.github.boulea7.openstereo.tokens.openHitTarget
  * 视觉尺寸与热区遵循 [OpenTokens.HitMin]（60dp）/ [OpenTokens.IconButtonVisual]
  * （64dp）/ [OpenTokens.SliderHitHeight]（62dp）契约；图标按钮必带
  * `contentDescription`，自定义可点容器挂 `Role.Button` + semantics。
- * 视觉统一为纯白液态玻璃 + 冷墨 [OpenTokens.Ink1] 深面主按钮（奶白字），
+ * 视觉统一为纯白液态玻璃 + 深青蓝 [OpenTokens.PrimaryFill] 主按钮（奶白字），
  * 全工程不使用黑色实边 / emoji / 第三方图标。
  */
 
@@ -107,7 +107,7 @@ fun OpenPrimaryButton(
             .heightIn(min = 64.dp)
             .openHitTarget(),
         colors = ButtonDefaults.buttonColors(
-            containerColor = OpenTokens.Ink1,
+            containerColor = OpenTokens.PrimaryFill,
             contentColor = OpenTokens.Paper2,
         ),
         shape = shape,
@@ -216,7 +216,7 @@ fun OpenIconButton(
     val container = when {
         !enabled -> OpenTokens.GlassPill
         selected -> OpenTokens.Cyan.copy(alpha = 0.20f)
-        variant == OpenIconButtonVariant.PRIMARY -> OpenTokens.Ink1
+        variant == OpenIconButtonVariant.PRIMARY -> OpenTokens.PrimaryFill
         else -> OpenTokens.GlassPill
     }
     val iconTint = when {
@@ -299,7 +299,7 @@ fun <T> OpenSegmented(
                     .then(if (equalWidth) Modifier.weight(1f) else Modifier.sizeIn(minWidth = 96.dp))
                     .heightIn(min = OpenTokens.HitMin)
                     .clip(RoundedCornerShape(OpenTokens.RadiusPill))
-                    .background(if (isSelected && option.enabled) OpenTokens.Ink1 else Color.Transparent)
+                    .background(if (isSelected && option.enabled) OpenTokens.PrimaryFill else Color.Transparent)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,

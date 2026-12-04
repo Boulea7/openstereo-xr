@@ -494,7 +494,7 @@ def detail_base(index: int, zh_title: str, en_title: str) -> Image.Image:
     d.text((lock_right, 104), lock_text, font=lock_f, fill=INK2, anchor="rm")
     draw_glyph(d, "stereo", lock_right - lock_w - 44, 104, 26, CYAN_DEEP, width=6)
 
-    d.line((96, 1330, 2464, 1330), fill=(16, 32, 46, 38), width=2)
+    d.line((96, 1330, 2464, 1330), fill=(205, 217, 227), width=2)
     d.text((96, 1372), CAPTIONS["footer"], font=font(25), fill=INK3)
     pill(c, (2130, 1378), CAPTIONS["real_frame_pill"], font(23, bold=True),
          bg=CAPTION_BG + (238,), fg=CAPTION_FG, pad_x=24, pad_y=12)

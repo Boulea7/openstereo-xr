@@ -32,8 +32,8 @@ class UiContractGuardTest {
     fun kitDeclaresErgonomicSizesAndContrast() {
         val kit = read("ui/components/OpenUiKit.kt")
 
-        // OpenPrimaryButton：Ink1 深面 + Paper2 奶白字 + 64dp 最小高度 + 60dp 热区。
-        assertTrue("OpenPrimaryButton must use Ink1 deep surface", kit.contains("containerColor = OpenTokens.Ink1"))
+        // OpenPrimaryButton：PrimaryFill 深青蓝面 + Paper2 奶白字 + 64dp 最小高度 + 60dp 热区。
+        assertTrue("OpenPrimaryButton must use the PrimaryFill brand surface", kit.contains("containerColor = OpenTokens.PrimaryFill"))
         assertTrue("OpenPrimaryButton must use cream Paper2 content", kit.contains("contentColor = OpenTokens.Paper2"))
         assertTrue("OpenPrimaryButton must enforce min 64dp height", kit.contains("heightIn(min = 64.dp)"))
         assertTrue("OpenPrimaryButton must apply openHitTarget", kit.contains(".openHitTarget()"))

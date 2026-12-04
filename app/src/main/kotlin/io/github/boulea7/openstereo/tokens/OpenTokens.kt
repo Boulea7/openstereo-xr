@@ -78,6 +78,8 @@ object OpenTokens {
     // 品牌强调：冷青（双眼 / 深度 / 主 CTA 点缀）
     val Cyan: Color = Color(0xFF4CC9F0)
     val CyanStrong: Color = Color(0xFF0E7FA8)
+    /** 主按钮深面：品牌深青蓝（奶白字对比 ≥ 4.5:1），不再用近黑填充。 */
+    val PrimaryFill: Color = CyanStrong
 
     // 深度近景强调：暖琥珀（深度档位 / 「近」指示）
     val Amber: Color = Color(0xFFFFB454)

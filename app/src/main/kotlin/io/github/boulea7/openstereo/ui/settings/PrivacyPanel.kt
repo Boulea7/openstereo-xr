@@ -25,8 +25,8 @@ const val SETTINGS_PANEL_WIDTH_DP: Int = 380
 
 /**
  * 隐私面板（WP5）：应用内展示与仓库 [PRIVACY.md] 核心承诺同口径的双语摘要
- * （零权限 / 无网络 / 本地处理 / 私有偏好）。完整带发行主体占位的政策在 WP10
- * 随商店材料定稿；本面板不包含任何占位符。
+ * （零权限 / 无网络 / 本地处理 / 私有偏好）。完整政策见仓库 PRIVACY.md；
+ * 本面板不包含任何占位符。
  */
 @Composable
 fun PrivacyPanel(
