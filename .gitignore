@@ -1,0 +1,32 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+/app/build/
+**/build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# Binary artifacts that must never be committed
+*.aar
+*.tflite
+*.keystore
+*.jks
+assets/models/*.tflite
+
+# Bundled font binaries (rendering pipelines fetch these separately)
+tools/fonts/*.ttf
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / editor
+.DS_Store

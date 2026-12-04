@@ -1,0 +1,40 @@
+[versions]
+agp = "8.13.2"
+kotlin = "2.1.20"
+coreKtx = "1.13.0"
+spatialBom = "6.3.4"
+annotation = "1.7.0"
+appcompat = "1.6.1"
+junit = "4.13.2"
+orgJson = "20240303"
+# JVM Compose screenshot tests (Roborazzi + Robolectric) are enabled from WP5.
+# Pinned now so the baseline catalog is auditable; the app module does not depend
+# on them in WP1/WP2. Roborazzi 1.49.0 is the newest 1.4x line built with Kotlin
+# metadata readable by the repo's Kotlin 2.1.20 compiler.
+roborazzi = "1.49.0"
+robolectric = "4.18.1"
+androidxTestCore = "1.6.1"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
+# PICO Spatial SDK 6.3.4 — five coordinates used by the v0.1 window graph and
+# the StereoImage per-eye output. The BOM pins the transitive Spatial artifacts.
+spatial-bom = { group = "com.pico.spatial", name = "bom", version.ref = "spatialBom" }
+spatial-core = { group = "com.pico.spatial.core", name = "core" }
+spatial-foundation = { group = "com.pico.spatial.foundation", name = "foundation" }
+spatial-ui-platform = { group = "com.pico.spatial.ui", name = "platform" }
+spatial-ui-foundation = { group = "com.pico.spatial.ui", name = "foundation" }
+spatial-ui-design = { group = "com.pico.spatial.ui", name = "design" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

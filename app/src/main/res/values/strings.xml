@@ -1,0 +1,5 @@
+<resources>
+    <!-- Default (English) launcher label. The Chinese locale overrides the full
+         bilingual product name; all in-app copy lives in OpenStrings.kt. -->
+    <string name="app_name">OpenStereo</string>
+</resources>

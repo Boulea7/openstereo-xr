@@ -1,0 +1,32 @@
+{
+  "name": "@pico-space-pro-kit/spatial-lint",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency Spatial UI static analyzer and CLI encoding PICO OS 6 CE-001..CE-016 counterexamples and visionOS->PICO OS 6 ergonomics checks for WebSpatial React and Kotlin Spatial Compose.",
+  "bin": {
+    "spatial-lint": "./cli.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "lint:examples": "node ./cli.mjs ../../examples",
+    "lint:examples:strict": "node ./cli.mjs --strict ../../examples"
+  },
+  "keywords": [
+    "pico",
+    "pico-os-6",
+    "pico-space-pro",
+    "webspatial",
+    "spatial-compose",
+    "spatial-ui",
+    "linter",
+    "cloud-crystal"
+  ],
+  "license": "MIT"
+}
