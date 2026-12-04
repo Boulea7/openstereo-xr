@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   android-tests:
-    name: Android unit tests & debug APK
+    name: Android JVM tests, debug & release APK
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -37,8 +37,11 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      - name: Run unit tests and assemble debug APK
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      # assembleRelease triggers the prepareDepthModel preBuild Exec task
+      # (tools/prepare_model.py): the pinned MiDaS model is downloaded from the
+      # fixed revision and verified by length + SHA-256 on a clean runner.
+      - name: Run JVM tests and assemble debug + release APKs
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
 
       - name: Upload test results
         if: always()
@@ -55,6 +58,85 @@ jobs:
           name: openstereo-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
+
+      - name: Upload release APK (unsigned)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openstereo-release-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+      # The license gate prefers the resolved dependency tree; export it so the
+      # python-gates job (no Gradle/SDK there) runs the authoritative ledger path.
+      - name: Export debugRuntimeClasspath for the license gate
+        run: |
+          mkdir -p app/build/deps
+          ./gradlew --no-daemon :app:dependencies --configuration debugRuntimeClasspath --console=plain > app/build/deps/debugRuntimeClasspath.txt
+
+      - name: Upload runtime dependency tree
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-classpath
+          path: app/build/deps/debugRuntimeClasspath.txt
+          if-no-files-found: error
+
+  python-gates:
+    name: Python gates, gate self-tests & Vibe Lab checks
+    runs-on: ubuntu-24.04
+    needs: android-tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python tooling (PyYAML, Pillow)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyyaml pillow
+
+      # The Vibe Lab checker invokes zipalign for the -P 16 contract.
+      - name: Install Android build-tools (zipalign)
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "build-tools;35.0.0"
+
+      # Download outside the checkout so the leak audit's git-file scan never
+      # sees the binary artifact.
+      - name: Download release APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: openstereo-release-apk
+          path: ${{ runner.temp }}/openstereo-release
+
+      # Placed under app/build/ which is gitignored; verify-licenses.sh prefers it.
+      - name: Download runtime dependency tree for license gate
+        uses: actions/download-artifact@v4
+        with:
+          name: runtime-classpath
+          path: app/build/deps
+
+      - name: Python syntax check (tools/*.py)
+        run: python3 -m py_compile tools/*.py
+
+      - name: Gate script fixture tests (12 unittest cases)
+        run: python3 -I tools/test_gate_scripts.py
+
+      - name: IP gate, zero-leak audit and license ledger gate
+        run: |
+          bash scripts/check-ip-gate.sh "$GITHUB_WORKSPACE"
+          bash scripts/zero-leak-audit.sh "$GITHUB_WORKSPACE"
+          bash scripts/verify-licenses.sh "$GITHUB_WORKSPACE"
+
+      - name: Vibe Lab manifest / media / APK checks
+        run: >
+          python3 -I tools/vibelab_check.py "$GITHUB_WORKSPACE"
+          --apk "${RUNNER_TEMP}/openstereo-release/app-release-unsigned.apk"
 
   spatial-lint:
     name: spatial-lint strict (0 error / 0 warning)
