@@ -6,11 +6,12 @@
 # under `build/` and the `spatial` section are consumed by this repo's CI and
 # the checker and ignored by the official CLI.
 #
-# WP1 bootstrap snapshot (2026-12-04): Gradle 8.13 / AGP 8.13.2 / Kotlin 2.1.20
-# offline工程、冷白液态玻璃令牌、中英骨架键表、主库窗 + openstereo_player
-# 双窗壳、R1001 三层图标临时品牌壳、CI 与 spatial-lint 已落地并由
-# OpenScaffoldTest 锁定。完整产品描述与商店物料在 WP10 定稿；本文件只声明
-# 当前代码与构建链中真实存在的内容。
+# WP1+WP2 snapshot (2026-12-04): offline Gradle scaffold (AGP 8.13.2 /
+# Kotlin 2.1.20 / Gradle 8.13 / Spatial BOM 6.3.4), cold-white glass tokens,
+# bilingual skeleton, two-window shell, R1001 icon shell, CI + spatial-lint,
+# and the frozen stereo-viewer kernel with its 24 migrated JVM tests. Store
+# poster/detail assets and the final product description land in WP10; this
+# manifest references no asset paths that do not exist yet.
 # =============================================================================
 
 app:
@@ -18,12 +19,12 @@ app:
   name: "OpenStereo 开源2D转立体"
   slogan: "开源免费的 PICO 本地 2D 转立体播放器：端侧深度 + 双眼 DIBR，全程离线。"
   # 1-1000 字符；Markdown 仅允许 H1-H3、加粗、有序/无序列表、超链接、代码块。
-  # WP1 阶段如实描述脚手架状态；WP10 随真实功能与截图定稿。
+  # WP10 随真实截图与功能定稿；当前描述只声明代码中已存在的内容。
   description: |
     【PICO Space Program 参赛作品】
     OpenStereo 开源2D转立体是面向 PICO Space Pro 的离线本地 2D 转立体播放器（Kotlin + PICO Spatial SDK 6.3.4，包名 io.github.boulea7.openstereo，MIT 开源）。
-    v0.1 目标闭环：经系统文件选择器或「打开方式」选入本机照片（JPEG/PNG/WebP）与视频（H.264/HEVC/VP9），设备端用确定性快速估深（零模型、纯 Kotlin）或固定 SHA 的 MiDaS Small FP16（权重不入库、脚本校验拉取、缺失自动回退快速档）估计相对深度，再由自研 CPU DIBR 逐像素重投影（z-buffer、亚像素逆采样、空洞延伸、premultiplied alpha）生成左右半幅 SBS，经 StereoImage(SideBySide) 分眼输出；视频保留原声音轨，支持播放/暂停/跳转/静音、立体强度与收敛控制、交换双眼、左右对照，并按文件记忆设置。
-    WP1 已落地：可离线 Gradle 工程（AGP 8.13.2 / Kotlin 2.1.20 / Gradle 8.13 / SDK 35 / 仅 arm64-v8a / 16KB 页对齐）、冷白液态玻璃令牌与 60dp 热区、中英双语键表骨架、主库窗（MainPlanarWindow 1040x740）加播放器窗（openstereo_player 1180x860）双窗壳、R1001 三层图标 meta、GitHub Actions 与 spatial-lint 严格门禁、OpenScaffoldTest 四项基线测试。
+    v0.1 目标闭环：经系统文件选择器或「打开方式」选入本机照片（JPEG/PNG/WebP）与视频（H.264/HEVC/VP9），设备端用确定性快速估深（零模型、纯 Kotlin）或固定 SHA 的 MiDaS Small FP16（权重不入库、脚本校验拉取、缺失自动回退快速档）估计相对深度，再由自研 CPU DIBR 逐像素重投影（z-buffer、亚像素逆采样、空洞延伸、premultiplied alpha）生成左右半幅 SBS，经 StereoImage(SideBySide) 分眼输出；视频保留原声音轨，支持播放/暂停/跳转/静音、立体强度与眼序调整，并按文件记忆设置。
+    已落地（WP1+WP2）：可离线 Gradle 工程（SDK 35、仅 arm64-v8a、16KB 页对齐）、冷白液态玻璃令牌与 60dp 热区、中英双语键表骨架、主库窗（MainPlanarWindow 1040x740）加播放器窗（openstereo_player 1180x860）双窗壳、R1001 三层图标 meta、CI 与 spatial-lint 严格门禁；冻结迁入 stereo-viewer DIBR/深度/媒体/音频/持久化内核与 24 个 JVM 测试（全量 32 例 0 失败）、模型许可四文本与三原创/公共领域样片。
     隐私：Manifest 零 uses-permission、无 INTERNET，无账号/分析/广告，媒体与深度计算全部在设备本地，allowBackup=false。
   tags:
     - vibelab_server_vibe_app_tag_media_entertainment
@@ -33,16 +34,10 @@ app:
 version:
   name: "0.1.0"
   notes: |
-    WP1 脚手架快照（2026-12-04）：
-    - Gradle 8.13 wrapper、AGP 8.13.2、Kotlin 2.1.20 + Compose 插件、PICO Spatial BOM 6.3.4、LiteRT 1.4.2、JUnit 4.13.2；版本钉版在 gradle/libs.versions.toml（Roborazzi/Robolectric 钉版 WP5 启用）。
-    - app 模块 applicationId/namespace=io.github.boulea7.openstereo，compile/min/targetSdk=35，versionCode=1/versionName=0.1.0，abiFilters arm64-v8a，noCompress tflite/webm/mp4，useLegacyPackaging=false，JVM 11，unitTests isReturnDefaultValues + isIncludeAndroidResources。
-    - AndroidManifest 零权限；vr.headtracking 与 libOpenCL.so 均 required=false；use_experimental_api=1；icon.3d.list/icon.sdf.list 数组（layer_2,layer_1,layer_0）；OpenApplication + .platform.OpenActivity（八项 configChanges、singleTask、exported）含 MAIN/LAUNCHER 与 VIEW/SEND（content + image/* + video/*）；MainPlanarWindow meta style=1/defaultsize=1040x740dp/worldscaletype=1/materialbackground=1。
-    - OpenTokens 冷白 Glass v1 令牌（间距 4..64、HitMin 60dp、IconButtonVisual 64、SliderHitHeight 62、圆角 32/24/18/16/999、RimWidth 1.5dp、GlassWindow 0xDBF7FBFE 等四层材质、冷墨 Ink1/2/3、Cyan/Amber/Success/Danger、冷调 FaceLight/EdgeLight、ShadowTint 0x4D1B2A3A、字阶 34/22/17/15、NoBouncy/MediumLow 弹簧、FADE 150ms）与 Modifier.openGlassSurface/openHitTarget。
-    - OpenStrings：OpenCopy 接口 + ZH/EN + OpenI18n（系统语言 zh 前缀选中文，overrideLanguage 测试缝），WP1 七键 appName/appTagline/homeTitle/openFile/adjust/settings/close；res values 与 values-zh-rCN 的 app_name 分别为 OpenStereo 与 OpenStereo 开源2D转立体。
-    - 双窗图：DefaultWindowContainer{PicoTheme{OpenLibraryPlaceholder()}} 与 WindowContainer(id=openstereo_player, 1180x860dp, Planar, Dynamic, materialBackground){PicoTheme{OpenPlayerPlaceholder()}}。
-    - 合规与 CI：MIT LICENSE（Copyright (c) 2026 Boulea7）、PRIVACY.md 中文骨架（含发行主体/联系邮箱/隐私网址占位）、.gitignore、.github/workflows/ci.yml（android-tests JDK21 + SDK35 + testDebugUnitTest/assembleDebug + 结果/APK 上传；spatial-lint Node22 strict）、tools/spatial-lint 整目录（MIT）。
-    - 验证：JAVA_HOME=Temurin21、ANDROID_HOME=Android SDK 后 ./gradlew --offline testDebugUnitTest assembleDebug 成功，OpenScaffoldTest 4 例绿；node tools/spatial-lint/cli.mjs --strict . 退出 0；ci.yml/vibelab.yaml 可解析；Manifest uses-permission 计数 0。
-    - 后续：WP2 迁入 stereo-viewer 冻结内核与 24 个 JVM 测试；WP3+ 控制器/选片/管线/UI/截图/真机/物料。
+    v0.1 分包快照（2026-12-04，WP1+WP2）。基线 Gradle 8.13/AGP 8.13.2/Kotlin 2.1.20/PICO Spatial BOM 6.3.4/LiteRT 1.4.2/JUnit 4.13.2；SDK 35、仅 arm64-v8a、16KB 对齐、noCompress tflite/webm/mp4。
+    WP1：零权限 Manifest（headtracking/OpenCL 均 optional）、R1001 三层图标 meta、OpenApplication/OpenActivity（八项 configChanges、singleTask、VIEW/SEND content image/video）、MainPlanarWindow 1040x740；OpenTokens 冷白液态玻璃（60dp 热区、62dp 滑块、32/24/18/16/999 圆角、四层玻璃、冷青/琥珀、冷调打光）；OpenStrings 中英七键 + OpenI18n；主库窗 + openstereo_player 1180x860 双窗壳；CI 两 job 与 spatial-lint strict；OpenScaffoldTest 4 例。
+    WP2：冻结迁入 stereo-viewer 内核 10 个 kt（DIBR、MiDaS/FrameDepth、MediaInput/StreamingVideo/PlaybackSize、MovieAudio、ResumeStore、OpenMediaLaunch）与 4 脚本、model-licenses 四文本、三原创/PD 样片；OPENSTEREO-VENDOR 头 + docs/VENDOR_LEDGER 双 SHA 台账；prepare_model.py 固定 SHA 校验通过；迁移 24 个 JVM 测试 + VendorHeaderTest 4 例，全量 32 例 0 失败；APK 含许可文本与 raw 素材；spatial-lint strict 0。
+    待办：WP3+ 控制器/选片/管线/UI/截图/真机 soak；2560x1440 海报与详情图 WP10 产出后补 landscape/detail_images；PRIVACY 占位主体信息发布前替换。
 
 build:
   repo_url: https://github.com/Boulea7/openstereo-xr
@@ -50,8 +45,8 @@ build:
   tech_stack: android_spatial
   ai_tool: "Claude Code"
   ai_model: "Claude Code 工作流（haiku 扇出 / sonnet / opus 关键步骤分级）"
-  # WP1 起 PICO design Compose 控件即走系统 gaze-hover + 捏合/射线/扳机链，
-  # 且每个动作保留键盘焦点等价路径；手/眼追踪权限不申请，故不勾 hand/eye。
+  # PICO design Compose 控件即走系统 gaze-hover + 捏合/射线/扳机链，
+  # 且每个动作保留键盘焦点等价路径；不申请手/眼追踪权限，故不勾 hand/eye。
   features:
     - controller_support
   teammates: []
