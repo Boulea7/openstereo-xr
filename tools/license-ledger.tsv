@@ -1,0 +1,24 @@
+# OpenStereo 依赖许可台账（WP10）
+# 列：坐标正则(ERE，匹配 group:artifact)  许可族  作用域(runtime/test)  说明
+# 校验脚本 scripts/verify-licenses.sh 解析 debugRuntimeClasspath 树（若存在）
+# 或 gradle/libs.versions.toml + app/build.gradle.kts 的直接依赖，逐条匹配本台账；
+# runtime 行的许可族命中 GPL/AGPL/LGPL/CDDL 即失败。
+# 台账事实来源：2026-12-04 `./gradlew :app:dependencies --configuration debugRuntimeClasspath`
+# （依赖树 657 行解析出 119 个去重 group:artifact 坐标，全部由下表正则覆盖，
+# 无 copyleft 坐标；测试作用域另含 JUnit EPL / Hamcrest BSD / Roborazzi / Robolectric）
+# 与 SPEC §13.2。
+^androidx\.	Apache-2.0	runtime	AndroidX（core/appcompat/activity/compose/lifecycle/window 等传递依赖均为 Apache-2.0）
+^org\.jetbrains\.kotlin:	Apache-2.0	runtime	Kotlin 标准库 2.1.20
+^org\.jetbrains\.kotlinx:	Apache-2.0	runtime	kotlinx-coroutines 1.9.0 / kotlinx-serialization 1.7.3
+^org\.jetbrains:annotations	Apache-2.0	runtime	JetBrains annotations（13.0/23.0.0）
+^org\.jspecify:	Apache-2.0	runtime	JSpecify 1.0.0 空注解
+^com\.google\.guava:listenablefuture	Apache-2.0	runtime	Guava listenablefuture 1.0 空壳
+^com\.google\.ai\.edge\.litert	Apache-2.0	runtime	Google LiteRT 1.4.2（litert/litert-api/litert-gpu/litert-gpu-api）
+^com\.pico\.spatial[.:]	PICO-Developer-EULA-Proprietary	runtime	PICO Spatial SDK BOM 6.3.4 与 ui.foundation 2.2.3 等；专有开发者协议，仅 Maven 解析，不随仓再分发二进制
+^junit:junit	EPL-1.0	test	JUnit 4.13.2（Eclipse Public License 1.0，仅 testImplementation，不进 APK）
+^org\.junit\.		EPL-1.0	test	JUnit 平台/运行时（测试）
+^org\.hamcrest:	BSD-3-Clause	test	Hamcrest（JUnit 传递，测试）
+^org\.robolectric:	MIT	test	Robolectric 4.18.x（JVM Compose 截图）
+^io\.github\.takahirom\.roborazzi	Apache-2.0/MIT	test	Roborazzi 1.49.x 截图管线
+^androidx\.test:	Apache-2.0	test	AndroidX test core/runner/ext-junit（单元与仪器测试）
+^org\.jetbrains\.kotlin:kotlin-test	Apache-2.0	test	Kotlin 测试断言（若解析）
