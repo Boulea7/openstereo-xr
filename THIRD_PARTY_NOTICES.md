@@ -170,9 +170,11 @@ PICO design 控件与 `StereoImage(SideBySide)` 分眼 API。该 SDK 按
   公共领域（Public Domain，美国联邦政府作品），Asset
   `F44FF828-155D-4519-3E8CDA6F43338416`，
   <https://npgallery.nps.gov/AssetDetail/F44FF828-155D-4519-3E8CDA6F43338416>。
-- R1001 三层图标六 PNG 与 `ic_spatial_launcher.webp`（WP1 临时品牌壳）
+- R1001 三层图标六 PNG 与 `ic_spatial_launcher.webp`（WP1 脚手架品牌壳）
   复制自 stereo-viewer 的 R1001 图标管线产物，MIT（Copyright (c) 2026
-  Boulea7）；WP9 将用 OpenStereo 原创品牌源重渲染替换。
+  Boulea7）；WP10 已产出原创商店图标 `store/icon-1024.jpg`（见
+  [ASSET_CREDITS.md](ASSET_CREDITS.md) §5），应用内 R1001 图层的
+  重渲染替换留待 Day9/B1 真机轮。
 - 逐条路径 / 大小 / SHA / 来源见 [ASSET_CREDITS.md](ASSET_CREDITS.md)。
 
 ## 8. 工具链与测试依赖
@@ -189,6 +191,42 @@ PICO design 控件与 `StereoImage(SideBySide)` 分眼 API。该 SDK 按
 - OpenStereo 运行时依赖中**没有任何 GPL / LGPL / AGPL / CDDL 组件，
   也没有 CC-BY-NC 模型权重**；红线来源（GPL 的 moonlight-android-xr /
   immivio / nightfall 等）一行代码、一个权重均未复制。
+
+## 9. 运行时依赖许可证台账与 WP10 合规工具
+
+WP10 新增 `tools/license-ledger.tsv`（坐标正则 → 许可族 → 作用域）与
+`scripts/verify-licenses.sh`：解析 `app/build/deps/debugRuntimeClasspath.txt`
+（由 `./gradlew :app:dependencies --configuration debugRuntimeClasspath`
+生成）中的 **119 个去重 `group:artifact` 坐标**，逐条匹配台账并断言：
+
+- 运行时坐标全部为 Apache-2.0 / MIT / BSD 类宽松许可，或 PICO Spatial SDK
+  专有 EULA（14 个 `com.pico.spatial:*` 坐标，仅 Maven 解析、不在仓内再分发）；
+- 运行时**无 GPL / AGPL / LGPL / CDDL** 组件；
+- JUnit 4.13.2 的 EPL-1.0、JUnit 平台、Hamcrest BSD-3、Robolectric MIT、
+  Roborazzi Apache-2.0/MIT、AndroidX test 均为 `test` 作用域，不进 APK。
+
+台账覆盖的主要运行时许可族：`androidx.*`（Core / Activity / Compose /
+Lifecycle / Window 等传递依赖，Apache-2.0）、`org.jetbrains.kotlin:*`
+2.1.20 与 kotlinx-coroutines / serialization（Apache-2.0）、JetBrains
+annotations、JSpecify、Guava listenablefuture、
+`com.google.ai.edge.litert:*` 1.4.2（Apache-2.0）、
+`com.pico.spatial:*` BOM 6.3.4（PICO 开发者专有 EULA）。
+依赖变更后重跑 `scripts/verify-licenses.sh`；三个门禁脚本的临时夹具自测
+在 `tools/test_gate_scripts.py`（12 项，Python 标准库 unittest）。
+
+WP10 新增工具的许可：
+
+- `scripts/check-ip-gate.sh`、`scripts/zero-leak-audit.sh`、
+  `scripts/verify-licenses.sh`、`tools/test_gate_scripts.py`、
+  `tools/make_icon.py`、`tools/make_store_assets.py`、
+  `tools/make_eye_mark.py` 均为本仓原创，随项目 MIT 发布。
+- `tools/vibelab_check.py` 与 `tools/vibelab_rules.json` 自个人项目
+  `vibelab-starter` 原样复制（2026-12-04；源仓根 LICENSE 为
+  MIT, Copyright (c) 2026 Boulea7），检查器仅依赖 Python 标准库。
+- `tools/fonts/NotoSansSC-OFL.txt` 为 SIL Open Font License 1.1 文本；
+  Noto Sans SC 字体本体不入库（本地可选可变 TTF 被 `.gitignore` 忽略）。
+- 商店合成脚本开发期使用 Pillow（MIT/HPND），仅运行在维护者机器 / CI
+  python-gates 作业，不进入 Android APK。
 
 ---
 

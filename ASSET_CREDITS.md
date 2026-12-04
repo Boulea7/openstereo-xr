@@ -21,9 +21,11 @@ OpenStereo v0.1 随仓 / 随 APK 分发的素材逐条登记。所有素材均�
 ## 2. R1001 三层空间图标与启动图标（WP1 临时品牌壳）
 
 以下 7 个文件复制自 stereo-viewer 的 PXRC-Package-R1001 图标管线产物，
-**MIT License, Copyright (c) 2026 Boulea7**，仅作 WP1 脚手架品牌壳；
-WP9（真机第一轮）将用 OpenStereo 原创品牌源（双眼半幅 + 深度层，冷青/暖琥珀）
-经 `tools/make_icon.py` 同类管线重渲染替换，替换后更新本台账。
+**MIT License, Copyright (c) 2026 Boulea7**。截至 WP10，应用内 R1001 三层
+图标与启动器仍使用该脚手架品牌壳（`tools/spatial-lint` 的 SP-PXRC-R1001
+检查对六张 PNG 保持通过）；WP10 已用原创品牌源产出商店图标
+`store/icon-1024.jpg`（见 §5，生成器 `tools/make_icon.py`），但**应用内
+R1001 图层的重渲染替换属于 Day9/B1 真机轮任务**，替换后再更新本表哈希。
 
 | 新路径 | 尺寸 | 大小（字节） | SHA-256 |
 | --- | --- | ---: | --- |
@@ -62,10 +64,45 @@ litert-community 转换 MIT / MiDaS MIT / EfficientNet Apache-2.0）；
 | `tools/spatial-lint/`（整目录） | `pico-space-pro-kit-claude/tools/spatial-lint`（commit 工作树 2026-12-04） | MIT, Copyright (c) 2026 Boulea7 |
 | `tools/prepare_model.py` / `tools/check_model.py` | stereo-viewer `scripts/` | MIT（OPENSTEREO-VENDOR 头） |
 | `tools/render_motion.py` / `tools/render_sync_sample.py` | stereo-viewer `art/` | MIT（原创样片生成器） |
+| `tools/make_icon.py` / `tools/make_store_assets.py` / `tools/make_eye_mark.py` | OpenStereo WP10 本仓原创 | MIT（仓根 LICENSE）；仅开发期依赖 Pillow，不进 APK |
+| `scripts/check-ip-gate.sh` / `scripts/zero-leak-audit.sh` / `scripts/verify-licenses.sh` | OpenStereo WP10 本仓原创 | MIT |
+| `tools/test_gate_scripts.py` | OpenStereo WP10 本仓原创（三门禁临时夹具自测，仅标准库） | MIT |
+| `tools/license-ledger.tsv` | OpenStereo WP10 依赖许可证台账数据 | 项目 MIT |
+| `tools/vibelab_check.py` / `tools/vibelab_rules.json` | 自个人项目 `vibelab-starter/tools/` 原样复制（2026-12-04，源仓根 LICENSE 为 MIT, Copyright (c) 2026 Boulea7）；检查器仅用 Python 标准库 | MIT |
+| `tools/fonts/NotoSansSC-OFL.txt` | Google Noto Sans SC 字体的 SIL Open Font License 1.1 文本 | OFL-1.1（字体本体 Noto Sans SC 为 OFL；17.7 MB 可变 TTF 仅本机可选、被 `.gitignore` 忽略，不入库） |
 
-## 5. 待补物料（后续工作包，当前不存在）
+## 5. 商店与品牌物料（WP10 已产出，原创）
 
-`store/icon-1024.jpg`、`store/poster-2560x1440.jpg`、`store/square-poster-1024.jpg`、
-`store/detail-*.jpg`、`store/openstereo-demo.mp4` 等商店物料在 WP10 / B1
-由真实 Compose 截图与原创品牌管线产出后登记到本表；WP1 的 `vibelab.yaml`
-不引用尚不存在的物料路径。
+以下成品均由本仓原创 Python 管线生成：图形部分为原创矢量/像素绘制
+（白玻璃底、冷青 `#4CC9F0` / 暖琥珀 `#FFB454` 双眼 SBS 品牌符号、
+L/R 眼序标记、玻璃卡片与 glyph），详情图中的界面帧来自
+`store/screens/real-*.png`——即本项目 MIT 代码经 Roborazzi/Robolectric
+在 JVM 上渲染的真实 Compose 树（由 `:app:recordStoreScreens` 产出，
+共 20 张，已随仓提交）。**不含任何第三方 IP 素材、外部图片或字体二进制**
+（合成时使用 macOS 系统字体或可选的 OFL Noto Sans SC）。
+
+| 文件 | 尺寸 / 格式 | 字节 | SHA-256（前 16 位） | 生成器 / 用途 |
+| --- | --- | ---: | --- | --- |
+| `store/icon-1024.jpg` | 1024×1024 JPEG | 122,769 | `656de2f835ddcc91` | `tools/make_icon.py`；`vibelab.yaml` 的 `app.icon` |
+| `store/poster-2560x1440.jpg` | 2560×1440 JPEG | 321,713 | `04599cb96da201eb` | `tools/make_store_assets.py`；`app.landscape` 宽海报 |
+| `store/square-poster-1024.jpg` | 1024×1024 JPEG | 101,296 | `3771a7d2016421a8` | 同上 `--only square`；赛事方方海报（嵌入 icon） |
+| `store/detail-1.jpg` | 2560×1440 JPEG | 378,269 | `a3896f174a96e18d` | ① 选片·估深·SBS 分眼 |
+| `store/detail-2.jpg` | 2560×1440 JPEG | 298,536 | `ef6dac5a4f7db7da` | ② 强度·预设·对比·换眼 |
+| `store/detail-3.jpg` | 2560×1440 JPEG | 371,471 | `5dcc13ab422cc832` | ③ 播放条·进度·原声·键盘 |
+| `store/detail-4.jpg` | 2560×1440 JPEG | 342,629 | `f61f019cdb256aed` | ④ 主库窗 + 放映窗双窗 |
+| `store/detail-5.jpg` | 2560×1440 JPEG | 311,396 | `1cc05ac8fba6f6d2` | ⑤ 调整·设置·无障碍 |
+| `store/detail-6.jpg` | 2560×1440 JPEG | 343,113 | `69460221c85bf190` | ⑥ 中英双语·全量键表 |
+| `store/detail-7.jpg` | 2560×1440 JPEG | 340,276 | `a1d3c32593168f84` | ⑦ MIT 开源·本地隐私 |
+| `store/eye-mark-L.png` | 1024×1024 PNG | 5,641 | `9b8a85ed5c2466ec` | `tools/make_eye_mark.py`；Day9 左眼序标记 |
+| `store/eye-mark-R.png` | 1024×1024 PNG | 11,434 | `10e200ea277df2ba` | 同上；右眼序标记 |
+| `store/eye-mark-sbs.png` | 2048×1024 PNG | 16,530 | `3c8c6c16e853b9f8` | 同上；L/R 并排 SBS 标记片 |
+
+完整 SHA-256 可用 `shasum -a 256 store/<file>` 复核；物料映射与再生成步骤见
+[store/README.md](store/README.md)，规格由 `tools/vibelab_check.py` 校验
+（精确尺寸、格式、≤5 MiB；icon ≤4 MiB）。文案字典
+`CAPTIONS` 与 `OpenStrings.kt` 口径一致，并经 `scripts/check-ip-gate.sh`
+扫描，无对标产品名或第三方影视 / 游戏 IP 词。
+
+**仍待产出（作者侧 / Day9-B1）**：`store/openstereo-demo.mp4`
+（<3 分钟真实实录，SPEC §10.3）与应用内 R1001 原创品牌图层重渲染；
+这两项不阻塞 v0.1 提交，完成后在本表追加哈希行。
