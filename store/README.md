@@ -25,6 +25,14 @@
 | `eye-mark-sbs.png` | 2048×1024 PNG | L/R 并排 SBS 标记片，可直接经 OpenStereo 打开核对眼序与「交换双眼」 | 同上 |
 | `screens/real-*.png` | 各帧原始像素 | `:app:recordStoreScreens` 产出的真实 Compose 帧（已提交，供合成与人工核对） | Gradle 截图任务 |
 
+包内 R1001 三层空间图标不在本目录，而在 `app/src/main/res/drawable-nodpi/`
+（`icon_3d_layer_0/1/2.png` + `icon_3d_sdf_0/1/2.png`）、
+`app/src/main/res/values/drawables_3d.xml` 与
+`app/src/main/res/mipmap-xxxhdpi/ic_spatial_launcher.png`，由仓库根的
+`tools/make_app_icons.py` 生成并自带 `--check`（内切圆 alpha、卡片预设、
+前标四边留白 ≥12%）。它与 `icon-1024.jpg` 是同一套原创青/琥珀双眼品牌语言，
+但分层结构严格按 PXRC-Package-R1001 契约。
+
 `vibelab.yaml` 的 `app.icon` / `app.landscape` / `app.detail_images`
 与上表一一对应；`tools/vibelab_check.py` 会校验精确尺寸、格式与体积。
 
@@ -41,6 +49,10 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 # 2) 生成原创图标与 L/R 眼序标记
 .venv/bin/python tools/make_icon.py
 .venv/bin/python tools/make_eye_mark.py
+
+# 2b) 生成包内 R1001 三层图标 / SDF 掩码 / mipmap 启动器并做几何校验
+.venv/bin/python tools/make_app_icons.py
+.venv/bin/python tools/make_app_icons.py --check
 
 # 3) 合成海报 / 方海报 / 7 张详情图
 .venv/bin/python tools/make_store_assets.py            # 全部
