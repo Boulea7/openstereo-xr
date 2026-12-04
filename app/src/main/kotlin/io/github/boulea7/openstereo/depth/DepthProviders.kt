@@ -95,25 +95,26 @@ class QuickDepthProvider : DepthEnginePort {
     }
 }
 
-/** 一次 MiDaS 推理的归一化逆深度输出（会话缝返回）。 */
+/** 一次端侧模型推理的归一化逆深度输出（会话缝返回）。 */
 data class ModelInference(
     val depth01: FloatArray,
     val backend: String,
     val elapsedMs: Long,
+    val standardSeparation: Float = 0.0055f,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ModelInference) return false
-        return backend == other.backend && elapsedMs == other.elapsedMs &&
+        return backend == other.backend && elapsedMs == other.elapsedMs && standardSeparation == other.standardSeparation &&
             depth01.contentEquals(other.depth01)
     }
 
     override fun hashCode(): Int =
-        31 * (backend.hashCode() + 31 * elapsedMs.hashCode()) + depth01.contentHashCode()
+        31 * (31 * (backend.hashCode() + 31 * elapsedMs.hashCode()) + depth01.contentHashCode()) + standardSeparation.hashCode()
 }
 
 /**
- * MiDaS 会话接缝：生产实现 [AndroidMonocularModelSession] 把
+ * 端侧模型会话接口：生产实现 [AndroidMonocularModelSession] 把
  * [MonocularDepth] 的创建 / 推理 / 释放固定在专用单线程（GPU delegate
  * 要求同线程）；JVM 测试注入假会话模拟成功 / 受控失败。
  */
@@ -122,20 +123,16 @@ interface ModelDepthSession : AutoCloseable {
     fun estimate(frame: FramePixels): ModelInference
 }
 
-/**
- * 生产 MiDaS 会话：专用守护线程 `openstereo-midas` 串行拥有
- * [MonocularDepth]（LiteRT GPU→XNNPACK→CPU 三级回退在 vendored 内核内）。
- * 模型资产缺失 / 初始化失败 / 首次 dispatch 失败都以异常抛出，
- * 由 [ModelDepthProvider] / [DepthEngineRouter] 受控回退。
- */
+/** Creates, invokes and closes each LiteRT delegate on its owning thread. */
 class AndroidMonocularModelSession(private val context: Context) : ModelDepthSession {
     private val appContext = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "openstereo-midas").apply { isDaemon = true }
+        Thread(runnable, "openstereo-depth").apply { isDaemon = true }
     }
 
     @Volatile
     private var model: MonocularDepth? = null
+    private val candidates = NeuralModel.entries.iterator()
 
     @Volatile
     override var backend: String = "model-starting"
@@ -145,25 +142,36 @@ class AndroidMonocularModelSession(private val context: Context) : ModelDepthSes
         return try {
             executor.submit<ModelInference> {
                 val started = SystemClock.elapsedRealtime()
-                val runner = model ?: MonocularDepth(appContext).also { model = it }
-                backend = runner.backend
-                val bitmap = Bitmap.createBitmap(
-                    frame.pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888,
-                )
-                val depth = try {
-                    runner.estimate(bitmap)
+                val bitmap = Bitmap.createBitmap(frame.pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888)
+                try {
+                    estimateOnWorker(bitmap, started)
                 } finally {
                     bitmap.recycle()
                 }
-                ModelInference(
-                    depth01 = depth,
-                    backend = runner.backend,
-                    elapsedMs = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L),
-                )
             }.get()
         } catch (t: Throwable) {
-            throw ModelDepthUnavailableException("MiDaS model session failed", t.cause ?: t)
+            throw ModelDepthUnavailableException("On-device model session failed", t.cause ?: t)
         }
+    }
+
+    private fun estimateOnWorker(bitmap: Bitmap, started: Long): ModelInference {
+        var cause: Throwable? = null
+        while (model != null || candidates.hasNext()) {
+            try {
+                val runner = model ?: MonocularDepth(appContext, candidates.next()).also { model = it }
+                val depth = runner.estimate(bitmap)
+                backend = "${runner.modelLabel} · ${runner.backend}"
+                return ModelInference(depth, backend, SystemClock.elapsedRealtime() - started, runner.defaultSeparation)
+            } catch (e: Exception) {
+                cause = e
+            } catch (e: LinkageError) {
+                cause = e
+            }
+            // Never switch away from a working delegate. Advance only after this model exhausts its backends.
+            model?.close()
+            model = null
+        }
+        throw ModelDepthUnavailableException("No verified on-device depth model is available", cause)
     }
 
     override fun close() {
@@ -200,6 +208,7 @@ class ModelDepthProvider(
     private var generation = 0L
     private var lastBackend: String = "model-unavailable"
     private var lastElapsedMs: Long = 0L
+    private var lastSeparation = 0.0055f
 
     override val backendName: String get() = lastBackend
 
@@ -214,7 +223,7 @@ class ModelDepthProvider(
         val cached = cache.get()
         if (cached != null && !throttle.shouldRequest(sizeKey, generation)) {
             // 120ms 节流窗口内复用最近深度与回执。
-            return DepthResult(cached, lastBackend, lastElapsedMs)
+            return DepthResult(cached, lastBackend, lastElapsedMs, lastSeparation)
         }
 
         val started = clock()
@@ -234,10 +243,11 @@ class ModelDepthProvider(
             ((inference.depth01[index].coerceIn(0f, 1f)) * 255f + 0.5f).toInt().coerceIn(0, 255)
         }
         lastBackend = inference.backend
+        lastSeparation = inference.standardSeparation
         lastElapsedMs = inference.elapsedMs.coerceAtLeast(clock() - started).coerceAtLeast(0L)
         throttle.markRequested(sizeKey, generation, clock())
         cache.put(ints)
-        return DepthResult(ints, lastBackend, lastElapsedMs)
+        return DepthResult(ints, lastBackend, lastElapsedMs, lastSeparation)
     }
 
     override fun close() {
@@ -430,7 +440,7 @@ class DepthEngineRouter(
         lastFallbackKey = errorKey
         onFallback(errorKey)
         // QUICK 先验是纯 Kotlin、不依赖资产，作为最终兜底不再抛错。
-        return quick.depthFor(frame, AppDepthMode.QUICK, null)
+        return quick.depthFor(frame, AppDepthMode.QUICK, null).copy(fallbackKey = errorKey)
     }
 
     override fun close() {
@@ -442,16 +452,15 @@ class DepthEngineRouter(
 
 /** MiDaS 模型资产门禁：构建期 staged 的权重是否在 assets 清单 / 可打开。 */
 object DepthModelGate {
+    const val ZIPDEPTH_ASSET_NAME = "zipdepth_base_512x288_fp16.tflite"
     const val MODEL_ASSET_NAME = "midas_small_256_fp16.tflite"
 
     /** 纯函数：assets 条目集合中是否包含固定模型文件名。 */
     fun isStaged(assetNames: Collection<String>): Boolean =
-        assetNames.any { it == MODEL_ASSET_NAME || it.endsWith("/$MODEL_ASSET_NAME") }
+        assetNames.any { it.substringAfterLast('/') in setOf(ZIPDEPTH_ASSET_NAME, MODEL_ASSET_NAME) }
 
     /** 生产检查：APK assets 内模型可 openFd 且非空（noCompress tflite）。 */
-    fun isAvailable(context: Context): Boolean = runCatching {
-        context.applicationContext.assets.openFd(MODEL_ASSET_NAME).use { descriptor ->
-            descriptor.length > 0L
-        }
-    }.getOrDefault(false)
+    fun isAvailable(context: Context): Boolean = listOf(ZIPDEPTH_ASSET_NAME, MODEL_ASSET_NAME).any { name ->
+        runCatching { context.assets.openFd(name).use { it.declaredLength > 0L } }.getOrDefault(false)
+    }
 }

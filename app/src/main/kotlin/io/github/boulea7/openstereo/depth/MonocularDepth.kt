@@ -1,4 +1,4 @@
-// OPENSTEREO-VENDOR: from pico-space-pro-kit examples/stereo-viewer @ 9e9a46cba8776debb04727265efb6d02314850a3 (MIT, Copyright (c) 2026 Boulea7); package relocated; logic unchanged.
+// OPENSTEREO-VENDOR: from pico-space-pro-kit examples/stereo-viewer @ 9e9a46cba8776debb04727265efb6d02314850a3 (MIT, Copyright (c) 2026 Boulea7); adapted for manifest-verified rectangular ZipDepth and MiDaS inputs.
 package io.github.boulea7.openstereo.depth
 
 import android.content.Context
@@ -12,26 +12,25 @@ import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.GpuDelegate
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.channels.FileChannel
 
 /** Run construction, inference and close on the same media worker, as required by the GPU delegate. */
-class MonocularDepth(context: Context) : AutoCloseable {
+class MonocularDepth(context: Context, model: NeuralModel = NeuralModel.MIDAS) : AutoCloseable {
     private enum class Engine(val label: String) {
         GPU("GPU delegate"), CPU_XNNPACK("CPU with XNNPACK enabled"), CPU("CPU reference")
     }
 
     private val owner = Thread.currentThread()
-    private val side = 256
-    private val mappedModel = context.assets.openFd("midas_small_256_fp16.tflite").use { descriptor ->
-        descriptor.createInputStream().use { input ->
-            input.channel.map(FileChannel.MapMode.READ_ONLY, descriptor.startOffset, descriptor.declaredLength)
-        }
-    }
-    private val sample = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    private val asset = DepthModelAsset(context.assets, model)
+    private val width = asset.width
+    private val height = asset.height
+    private val mappedModel = asset.verifiedMapping(context.assets)
+    val modelLabel: String get() = asset.label
+    val defaultSeparation: Float get() = asset.defaultSeparation
+    private val sample = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     private val canvas = Canvas(sample)
-    private val destination = Rect(0, 0, side, side)
+    private val destination = Rect(0, 0, width, height)
     private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val pixels = IntArray(side * side)
+    private val pixels = IntArray(width * height)
     private val input = directFloats(pixels.size * 3)
     private val output = directFloats(pixels.size)
     private val inputFloats = input.asFloatBuffer()
@@ -46,13 +45,17 @@ class MonocularDepth(context: Context) : AutoCloseable {
     private var interpreter: Interpreter? = openGpuOrNull() ?: openCpu()
     val backend: String get() = engine.label
 
-    private fun openCpu(): Interpreter = try {
-        openInterpreter(null, useXnnpack = true).also { engine = Engine.CPU_XNNPACK }
-    } catch (_: RuntimeException) {
-        // Some Android XNNPACK builds reject a depthwise node when allocating this FP16 graph.
-        openReferenceCpu()
-    } catch (_: LinkageError) {
-        openReferenceCpu()
+    private fun openCpu(): Interpreter {
+        // On arm64 Android emulators XNNPACK may dispatch RDSVL through virtualized SME flags.
+        // A native SIGILL cannot be recovered in Kotlin. The reference kernels need no SME.
+        if (android.os.Build.HARDWARE in setOf("ranchu", "goldfish")) return openReferenceCpu()
+        return try {
+            openInterpreter(null, useXnnpack = true).also { engine = Engine.CPU_XNNPACK }
+        } catch (_: RuntimeException) {
+            openReferenceCpu()
+        } catch (_: LinkageError) {
+            openReferenceCpu()
+        }
     }
 
     private fun openReferenceCpu(): Interpreter = try {
@@ -69,8 +72,8 @@ class MonocularDepth(context: Context) : AutoCloseable {
             runner.allocateTensors()
             val source = runner.getInputTensor(0)
             val result = runner.getOutputTensor(0)
-            check(source.dataType() == DataType.FLOAT32 && source.shape().contentEquals(intArrayOf(1, side, side, 3)))
-            check(result.dataType() == DataType.FLOAT32 && result.shape().contentEquals(intArrayOf(1, side, side)))
+            check(source.dataType() == DataType.FLOAT32 && source.shape().contentEquals(intArrayOf(1, height, width, 3)))
+            check(result.dataType() == DataType.FLOAT32 && result.shape().contentEquals(asset.outputShape))
             return runner
         } catch (error: Exception) {
             runner.close()
@@ -98,7 +101,7 @@ class MonocularDepth(context: Context) : AutoCloseable {
         check(owner === Thread.currentThread() && !closed) { "The depth worker is unavailable." }
         canvas.drawColor(Color.BLACK)
         canvas.drawBitmap(bitmap, null, destination, filter)
-        sample.getPixels(pixels, 0, side, 0, 0, side, side)
+        sample.getPixels(pixels, 0, width, 0, 0, width, height)
         inputFloats.clear()
         for (pixel in pixels) {
             inputFloats.put(red[(pixel ushr 16) and 255])
@@ -122,7 +125,7 @@ class MonocularDepth(context: Context) : AutoCloseable {
         }
         outputFloats.rewind()
         outputFloats.get(rawDepth)
-        return resampleInverseDepth(rawDepth, side, side, bitmap.width, bitmap.height)
+        return resampleInverseDepth(rawDepth, width, height, bitmap.width, bitmap.height)
     }
 
     override fun close() {
@@ -152,7 +155,7 @@ class MonocularDepth(context: Context) : AutoCloseable {
         ByteBuffer.allocateDirect(count * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
 
     private fun channelNormalization(mean: Float, deviation: Float) =
-        FloatArray(256) { value -> (value / 255f - mean) / deviation }
+        FloatArray(256) { value -> if (asset.imagenet) (value / 255f - mean) / deviation else value / 255f }
 }
 
 /** Model values are relative inverse depth. A flat result has zero differential stereo parallax. */

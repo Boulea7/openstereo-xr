@@ -25,15 +25,16 @@ class LegalAssetsTest {
     private val assetsDir: File = File(root, "app/src/main/assets")
 
     @Test
-    fun fourBundledLicenseTextsExistWithExpectedMarkers() {
+    fun bundledLicenseTextsExistWithExpectedMarkers() {
         val expectedMarkers = mapOf(
+            "ZipDepth-MIT.txt" to listOf("MIT License", "Fabio Tosi"),
             "MiDaS-MIT.txt" to listOf("MIT License", "Intel"),
             "EfficientNet-Apache-2.0.txt" to listOf("Apache License", "Version 2.0"),
             "LiteRT-NOTICES.txt" to listOf("Apache License", "NOTICE"),
             "ATTRIBUTION.txt" to listOf("MiDaS"),
         )
 
-        assertEquals(4, OpenLegalDocs.DOCUMENTS.size)
+        assertEquals(expectedMarkers.size, OpenLegalDocs.DOCUMENTS.size)
         OpenLegalDocs.DOCUMENTS.forEach { doc ->
             val file = File(assetsDir, doc.assetPath)
             assertTrue("license asset missing: ${doc.assetPath}", file.isFile)
@@ -53,6 +54,7 @@ class LegalAssetsTest {
         val paths = OpenLegalDocs.DOCUMENTS.map { it.assetPath }.toSet()
         assertEquals(
             setOf(
+                "model-licenses/ZipDepth-MIT.txt",
                 "model-licenses/MiDaS-MIT.txt",
                 "model-licenses/EfficientNet-Apache-2.0.txt",
                 "model-licenses/LiteRT-NOTICES.txt",

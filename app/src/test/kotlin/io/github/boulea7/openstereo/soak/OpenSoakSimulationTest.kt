@@ -120,7 +120,7 @@ class OpenSoakSimulationTest {
         harness.drain()
         accountFrames(harness, counters)
         assertEquals(Phase.READY, harness.controller.state.value.phase)
-        assertEquals(DepthMode.QUICK, harness.controller.state.value.depthMode)
+        assertFalse(harness.controller.state.value.converting)
         assertTrue(harness.controller.state.value.frameEpoch >= 1L)
         eventRing.add(0, "cold-start sample_photo QUICK")
 
@@ -186,7 +186,8 @@ class OpenSoakSimulationTest {
                     harness.drain()
                     accountFrames(harness, counters)
                     val s = harness.controller.state.value
-                    assertEquals(DepthMode.QUICK, s.depthMode)
+                    assertFalse(s.converting)
+                    harness.controller.setDepthMode(DepthMode.QUICK)
                     assertTrue(s.isVideo && s.playing)
                     eventRing.add(tick, "open sample_motion QUICK")
                 }

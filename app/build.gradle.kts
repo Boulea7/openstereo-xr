@@ -104,9 +104,15 @@ val prepareDepthModel by tasks.registering(Exec::class) {
     group = "build setup"
     description = "Stage and verify the pinned MiDaS Small FP16 model into app/build/generated/depth-assets."
     workingDir(rootProject.projectDir)
-    commandLine("python3", "tools/prepare_model.py")
+    commandLine(listOf("python3", "tools/prepare_model.py") + if (gradle.startParameter.isOffline) listOf("--offline") else emptyList<String>())
 }
-tasks.named("preBuild").configure { dependsOn(prepareDepthModel) }
+val prepareZipDepth by tasks.registering(Exec::class) {
+    group = "build setup"
+    description = "Export or verify the pinned ZipDepth Base LiteRT asset."
+    workingDir(rootProject.projectDir)
+    commandLine(listOf("python3", "tools/prepare_zipdepth.py") + if (gradle.startParameter.isOffline) listOf("--offline") else emptyList<String>())
+}
+tasks.named("preBuild").configure { dependsOn(prepareDepthModel, prepareZipDepth) }
 
 // Directory the screenshot tests write real-w1/w2-*.png into. The
 // recordStoreScreens task points it at store/screens (committed store assets);

@@ -1,7 +1,7 @@
 # OpenStereo 开源 2D 转立体
 
 面向 **PICO Space Pro（PICO OS 6 / Android 16 / PICO Spatial SDK 6.3.4）** 的
-**离线、免费、开源（MIT）本地 2D 转立体播放器**。普通照片与视频经端侧单目
+**离线、免费、开源（MIT）本地 2D 转立体播放器**。新文件默认显示原画。在放映窗打开「调整 → AI 2D 转立体」后，普通照片与视频经端侧单目
 **相对深度**估计与自研 CPU DIBR 重投影生成左右半幅 SBS，再由 PICO Spatial SDK
 `StereoImage(SideBySide)` 分眼输出；视频保留原声音轨，支持播放/暂停/跳转、
 立体强度与眼序调整，简体中文 / English 双语，**源 Manifest 零权限声明、无 INTERNET**
@@ -17,15 +17,15 @@
 > 本 README 只描述**当前代码与测试中真实存在**的能力。商店文案、`vibelab.yaml`
 > 与本文件同一口径：不写未实现功能，不写头显实测前的性能数字。
 
-## 这是什么 / 不是什么（v0.1 边界）
+## 播放与离线 AI
 
-**v0.1 做的事：**
+**打开片源**
 
 - 输入普通 2D 照片（JPEG/PNG，含透明 PNG）与普通 2D 视频（H.264 MP4、VP9 WebM），
   来源为系统 SAF 文件选择器或其他应用的 VIEW/SEND「打开方式」；不申请存储权限。
-- 三档**相对深度**：零模型确定性快速估深（QUICK）、固定 SHA-256 的
-  MiDaS v2.1 Small FP16（MODEL，LiteRT，GPU→XNNPACK→CPU 回退）、
-  用户自备对齐灰度图（MAP，宽高比 ±2% 门禁）。
+- 在「调整」中注视并捏合「AI 2D 转立体」。默认用 ZipDepth Base（512×288、FP16）估计相对逆深度。各模型依次尝试 LiteRT GPU、XNNPACK 和 CPU，ZipDepth 不可用时尝试 MiDaS Small，再回退到快速估深。图片也可使用对齐的灰度深度图（宽高比误差限 2%）。
+- 普通 2D 默认双眼同图。SBS、半宽 SBS、上下和半高上下格式直接拆眼并校正比例。可按文件名或 MP4/MOV 立体元数据识别，也可手动指定布局。空间视频和全景标记会阻止二次转换，当前显示解码器提供的平面预览。
+- 零视差平面和立体强度可独立调整。标准档的双眼视差尺度为单眼画宽的 0.55%（ZipDepth）或 0.50%（MiDaS）。视频深度异步更新，可开启时域平滑，跳转、换源及检测到切镜会丢弃旧深度。调整面板显示实际模型、后端及最近最多 30 次推理的 P50/P95。
 - CPU DIBR 逐像素重投影：z-buffer 近处覆盖、亚像素逆采样、空洞补齐与透明混合；
   视差硬限为单眼画宽的 2%，强度 0 档与源图逐像素一致（单测锁定）。
 - 输出左右半幅 SBS 并经 `StereoImage(SideBySide)` 分送双眼；「左右对照」用普通
@@ -36,26 +36,26 @@
 - W1 媒体库主窗 + W2 放映窗 + 调整/设置 Subwindow 的双窗拓扑；高对比实底面板、
   减少动效、60dp 热区与语义标签；中英双语键表；裸手 / 手柄 / 物理键盘三通道等价。
 
-**v0.1 明确不做（计划 v0.2 及以后）：**
+**后续范围**
 
-- 不直接播放已是 SBS / Top-Bottom 立体格式的片源（v0.1 只把普通 2D 转 SBS）；
 - 不做全景 / 360° / 球面投影、Full Space 与 OpenXR 原生 layer；
 - 不做 NAS / SMB / 网盘 / 在线流媒体与字幕轨；
-- 不提供云端深度或账号体系；MiDaS MODEL 的帧率 / 时延**依设备而定**，
+- 不提供云端深度或账号体系；端侧模型的帧率 / 时延**依设备而定**，
   头显实测数据回填前不在任何文案中给出性能数字。
 
-## 真机验证状态（诚实声明）
+## 验证范围
 
-- 已在 JVM 上验证：**199 个单元 / 截图测试 0 失败**（含 45 分钟种子 soak 仿真
+- 本批通过 210 项 JVM 单元与截图测试（含 45 分钟种子 soak 仿真
   `OpenSoakSimulationTest` 与 20 帧以上 Roborazzi 真实 Compose 截图）、
   `spatial-lint --strict` 0 error、三个合规门禁与 12 项门禁夹具测试、
   `vibelab_check` FAIL 0、Debug/Release 构建与 APK 对齐/ABI/体积检查。
-- **尚未由 Agent 执行 adb / 头显验收**（任务约束：不运行 adb）。
-  真机三通道走查、双眼融合、MiDaS P50/P95 时延、30 分钟 soak 的 PSS/句柄/温控
+- Android 35 arm64 模拟器实际运行了打包的 ZipDepth Base（LiteRT CPU），以本地样片生成不同的左右眼。对官方 PyTorch 的完整深度图作 CPU 对照，样片、镜像与固定噪声的相关系数均超过 0.99999，平均绝对误差均低于参考输出平均绝对值的 0.5%。
+- **头显佩戴验收待完成**。
+  真机三通道走查、双眼融合、ZipDepth / MiDaS P50/P95 时延、30 分钟 soak 的 PSS/句柄/温控
   采集与报告模板在 [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md)，
   由作者在 Space Pro 上执行并回填；Release 包的发布检查见
   [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)。
-- `app/src/androidTest/` 下有 9 个仪器测试类（另有专用 `MediaTestRunner` 与
+- `app/src/androidTest/` 下有仪器测试类（另有专用 `MediaTestRunner` 与
   `InstrumentedControllerSupport` 支撑；覆盖解码、推理、音频同步、恢复、连播、
   Manifest、模型资产等），需连接真机运行，不在无设备的 CI 中执行。
 
@@ -80,7 +80,7 @@ export JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21
 export ANDROID_HOME=$HOME/Library/Android/sdk
 
 # 离线全量：JVM 单元测试 + Debug + Release（依赖已在本机 Gradle 缓存时）
-./gradlew --offline testDebugUnitTest assembleDebug assembleRelease
+./gradlew --offline --max-workers=2 testDebugUnitTest assembleDebug assembleRelease
 
 # 首次或依赖更新时去掉 --offline
 ./gradlew testDebugUnitTest assembleDebug assembleRelease
@@ -95,7 +95,7 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 
 ### 测试分层
 
-- **JVM 单元 / 截图测试（199 个）**：纯核心策略、控制器状态机、编解码、
+- **JVM 单元 / 截图测试**：纯核心策略、控制器状态机、编解码、
   i18n 键集合、许可证/拓扑守卫，以及 Roborazzi + Robolectric 渲染的真实
   Compose 树（`app/src/test/kotlin/.../screenshot/`）。
 - **Soak 仿真**：`app/src/test/kotlin/io/github/boulea7/openstereo/soak/OpenSoakSimulationTest.kt`
@@ -150,6 +150,8 @@ python3 -I tools/vibelab_check.py . --apk app/build/outputs/apk/release/app-rele
 | 快退 / 快进 | 拖进度条拇指 | 射线拖进度条 / 摇杆 | `←`/`→` ±5 s；`Shift+←/→` ±15 s |
 | 静音 | 静音钮捏合 | 静音钮扳机 | `M` |
 | 调强度 | 拖强度滑块 | 射线拖滑块 | 滑块聚焦时 `←`/`→` ±1%，`Shift+←/→` ±5% |
+| AI 开关 / 片源布局 / 视频防闪烁 | 注视并捏合 | 射线指向并扣扳机 | Tab 聚焦，Enter/Space 激活 |
+| 零视差平面 | 拖动滑块 | 射线拖动 | 聚焦后用左右方向键微调 |
 | 预设 / 对比 / 换眼 / 对照 | 面板控件捏合 | 射线 + 扳机 | Tab 聚焦 + Enter/Space |
 | 打开调整面板 | 顶栏「调整」捏合 | 「调整」扳机 | Tab 到「调整」+ Enter/Space |
 | 关闭面板 / 返回 | 系统返回手势 | 手柄 B / 返回 | `Esc`（先关调整面板，再关设置子窗） |
@@ -159,25 +161,29 @@ python3 -I tools/vibelab_check.py . --apk app/build/outputs/apk/release/app-rele
 键盘提示行文案由 `OpenStrings.keyboardHint` 的 zh/en 键提供，商店截图中的提示行
 与本表一致。
 
-## 模型资产（MiDaS Small）
+## 模型准备与复现
 
-MiDaS v2.1 Small FP16 权重（33,507,904 字节，SHA-256
-`bec9bce704789e504ec306196fcb0aabe90fd25c2b9d7db382339741950890ca`）
-**不提交到仓库**（`*.tflite` 被忽略）。模型档由 `tools/prepare_model.py`
-在构建期准备：
+APK 内含两份未压缩的已校验模型。构建机可在首次准备时联网。已安装的应用全程离线，媒体、深度图和推理结果均留在设备上。每个文件分别记忆转换开关、布局、强度、眼序、零视差平面和时域平滑设置。
+
+| 模型 | 输入、权重 | 来源与许可 |
+| --- | --- | --- |
+| ZipDepth Base | 512×288 RGB，12,308,612 字节 FP16，标准尺度 0.55% | 官方 mobile-head 检查点，项目独立导出 LiteRT 图，MIT |
+| MiDaS v2.1 Small | 256×256 RGB，33,507,904 字节 FP16，标准尺度 0.50% | litert-community 固定修订，MIT / EfficientNet Apache-2.0 |
+
+需要 Python 3.11+。固定的上游修订、输入格式、SHA-256 和校准值见 [模型清单](app/src/main/assets/model-manifest.json)。许可证随 APK 分发。使用构建期下载准备权重，或将两份已验证的权重离线暂存到 Gradle 的生成目录：
 
 ```sh
-python3 -I tools/prepare_model.py            # 从固定 HuggingFace 修订下载，做长度 + SHA-256 校验
-python3 -I tools/prepare_model.py --source /path/to/midas_small_256_fp16.tflite
+# 首次允许构建机下载官方权重与导出依赖
+python3 -I tools/prepare_zipdepth.py
+python3 -I tools/prepare_model.py
+
+# 离线构建可改用已有的导出文件
+python3 -I tools/prepare_zipdepth.py --offline --source /path/to/zipdepth_base_512x288_fp16.tflite
+python3 -I tools/prepare_model.py --offline --source /path/to/midas_small_256_fp16.tflite
+./gradlew --offline --max-workers=2 :app:testDebugUnitTest :app:assembleRelease
 ```
 
-脚本做长度与 SHA-256 校验和原子替换，默认目标
-`app/build/generated/depth-assets/`；`app/build.gradle.kts` 把该目录注册为
-assets 源集，并让 `preBuild` 依赖该脚本（模型已 staged 且校验通过时为快速 no-op），
-因此 `assembleDebug` / `assembleRelease` 会把模型打入 APK 的
-`assets/midas_small_256_fp16.tflite`。模型缺失或推理失败时 MODEL 档禁用或由
-`DepthEngineRouter` 自动回退到 QUICK，并在调整面板显示 `model_unavailable`
-错误条。
+也可从官方检查点调用 `python3 -I tools/prepare_zipdepth.py --checkpoint /path/to/zipdepth_base_npu.pth`。导出只需要 NumPy、FlatBuffers 和 LiteRT schema。带有 PyTorch 和 ai-edge-litert 的开发环境可运行 `python3 tools/check_zipdepth_parity.py /path/to/ZipDepth`，用样片、镜像与固定噪声对照官方输出。
 
 ## 商店物料
 
@@ -245,7 +251,7 @@ openstereo-xr/
 │       │       │   └── ports/android/AndroidPorts.kt
 │       │       ├── core/                # 时钟/调度、PlaybackPolicy、强度预设、节流、ResumeEntryCodec
 │       │       ├── stereo/              # vendored MIT DIBR/深度/媒体内核（OPENSTEREO-VENDOR 标记）
-│       │       ├── depth/               # QUICK / MiDaS MODEL / MAP 三档与路由回退
+│       │       ├── depth/               # QUICK / ZipDepth 或 MiDaS MODEL / MAP 三档与路由回退
 │       │       ├── media/  audio/  data/ # 媒体源、AudioPort、设置存储
 │       │       ├── i18n/                # OpenStrings 中英键表 + OpenI18n
 │       │       ├── platform/OpenActivity.kt   # SpatialLaunchActivity、SAF、onKeyDown 路由
@@ -298,7 +304,7 @@ openstereo-xr/
 - Vendored 的 `examples/stereo-viewer` 内核同为 MIT，逐文件头带
   `OPENSTEREO-VENDOR` 标记，来源 commit 与文件 SHA-256 台账见
   [docs/VENDOR_LEDGER.md](docs/VENDOR_LEDGER.md)。
-- 模型与依赖：MiDaS 权重 MIT（Intel ISL 2019）、EfficientNet-Lite3 Apache-2.0、
+- 模型与依赖：ZipDepth Base 权重 MIT（Fabio Tosi 2026）、MiDaS 权重 MIT（Intel ISL 2019）、EfficientNet-Lite3 Apache-2.0、
   litert-community 转换件 MIT、LiteRT / AndroidX / Kotlin / Gradle 等
   Apache-2.0 或同类宽松许可；JUnit 为 EPL-1.0（仅测试作用域）；
   Roborazzi/Robolectric 为 MIT；PICO Spatial SDK 为专有开发者协议，
@@ -313,19 +319,13 @@ openstereo-xr/
 **OpenStereo (开源2D转立体)** is a free, fully offline, MIT-licensed 2D-to-stereo
 player built for the **PICO Space Pro** (PICO OS 6 / Android 16 / PICO Spatial SDK
 6.3.4, package `io.github.boulea7.openstereo`, launcher label `OpenStereo`). It turns
-ordinary 2D photos and videos into per-eye side-by-side (SBS) stereo on the device:
-three relative-depth engines — a deterministic zero-model quick depth (QUICK), a
-pinned-SHA MiDaS v2.1 Small FP16 model via Google LiteRT (MODEL; weights are not
-committed, fetched by `tools/prepare_model.py`, with automatic fallback to QUICK when
-missing), and a user-supplied aligned grayscale depth map (MAP, ±2% aspect gate) —
-feed a pure-Kotlin CPU DIBR reprojection (z-buffer occlusion, sub-pixel inverse
-sampling, hole filling, alpha blending; parallax hard-capped at 2% of one eye width;
-strength 0 is pixel-identical to the source, locked by tests). The SBS result is sent
-to the eyes through PICO Spatial SDK `StereoImage(SideBySide)`; a "Side-by-side
-preview" mode shows the full SBS on a normal image for plane inspection and eye-order
-checks, and original L/R eye-mark sheets are provided in `store/`.
+ordinary 2D photos and videos into per-eye stereo when you enable **Adjust → AI 2D to stereo**. New files open flat. Packed SBS and top/bottom sources bypass conversion, including half-width/half-height variants. The player reads filenames and ISO BMFF stereo metadata and offers a per-file override. Panoramic and multilayer sources currently receive a flat decoder preview.
 
-**What is in v0.1:** a W1 library main window (built-in samples: a public-domain
+ZipDepth Base runs locally at 512×288 using a reproducible FP16 export of the official MIT checkpoint. The bundled MiDaS Small model and deterministic quick depth provide fallbacks. Each model tries LiteRT GPU and then CPU. Photos also accept an aligned user-supplied depth map. Both models, licenses and hashes ship in the APK. No runtime download, account or cloud processing is involved.
+
+Convergence controls the zero-parallax plane independently of strength. Standard binocular separation is 0.55% of eye width for ZipDepth and 0.50% for MiDaS, with a 2% upper limit. Strength zero preserves every source pixel. Video displays the last valid depth while a single request runs on a worker. Scene cuts and seeks invalidate that history. The panel reports the actual backend and measured inference timings.
+
+**Player controls:** a W1 library main window (built-in samples: a public-domain
 "Dead mesquite" photo and two original 480×270 marker videos, SAF `Open file`,
 VIEW/SEND open-with, resume card, dismissible guide, empty and error states), a W2
 player window (1180×860 dp Planar; StereoSurface; play/pause, drag-to-seek bar with
@@ -336,8 +336,7 @@ SBS preview, depth mode and depth-map picker, model backend/latency readout) and
 Settings subwindow (solid high-contrast panels, reduce motion, follow-system zh/en,
 About / source / privacy / third-party licenses). All user-visible strings live in
 the bilingual `OpenStrings`/`res` tables; hit targets are ≥60 dp with content
-descriptions. v0.1 deliberately does **not** play existing SBS/TB sources,
-panoramic/360 content, NAS/cloud media or subtitles (planned for v0.2).
+descriptions. Full panoramic projection, multiview decoding, NAS sources and subtitles are outside this batch.
 
 **How to use it — three equivalent input channels for every action:**
 
@@ -360,23 +359,22 @@ storms; haptics are deliberate short pulses and hover buzz is disabled.
 ```sh
 export JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21
 export ANDROID_HOME=$HOME/Library/Android/sdk
-./gradlew --offline testDebugUnitTest assembleRelease
+./gradlew --offline --max-workers=2 testDebugUnitTest assembleRelease
 python3 -I tools/vibelab_check.py .
 node tools/spatial-lint/cli.mjs --strict --ignore tools/spatial-lint/test .
 bash scripts/check-ip-gate.sh && bash scripts/zero-leak-audit.sh && bash scripts/verify-licenses.sh
 .venv/bin/python tools/make_app_icons.py --check
 ```
 
-**Verified vs needs-headset:** 199 JVM unit/screenshot tests pass with 0 failures
-(32 test classes), including the seed-20261204 45-minute bounded soak simulation
+**Verification.** The 210 JVM and screenshot tests include the seed-20261204 45-minute bounded soak simulation
 (`OpenSoakSimulationTest`: 2700 ticks, five Store/Controller rebuilds, two force-stop
 recoveries, real file round-trips) and 20+ Roborazzi/Robolectric real Compose frames
-committed under `store/screens/`; `spatial-lint --strict` scans 106 files with 0
+committed under `store/screens/`; `spatial-lint --strict` reports 0
 errors/0 warnings; the Vibe Lab checker reports FAIL 0; the three compliance gates and
 12 gate self-tests pass; Debug/Release APKs build and pass zipalign `-P 16` and 16 KB
-ELF alignment. **Not yet executed by the agent (no adb per task constraints):**
+ELF alignment. An Android 35 arm64 emulator ran the packaged ZipDepth on CPU and produced distinct eyes. The CPU export matched the official PyTorch model on all three parity fixtures (correlation above 0.99999). **Still awaiting a worn headset:**
 on-device gaze/pinch/controller walkthrough, binocular fusion and eye-order acceptance
-with the L/R marks, MiDaS P50/P95 latency and fps on SM8850P, the 30-minute headset
+with the L/R marks, ZipDepth / MiDaS P50/P95 latency and fps on SM8850P, the 30-minute headset
 soak with PSS/fd/thermal sampling, and signed store release. The protocol and
 risk-to-code table are in [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md); the
 3-minute pitch and 10 judge Q&A are in [docs/ROADSHOW.md](docs/ROADSHOW.md).

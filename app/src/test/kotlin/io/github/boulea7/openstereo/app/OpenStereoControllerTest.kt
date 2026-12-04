@@ -403,6 +403,8 @@ class OpenStereoControllerTest {
         c.openSample(SampleKind.PHOTO)
         f.drain()
 
+        c.setDepthMode(DepthMode.QUICK)
+        f.drain()
         c.openDepthMap("content://provider/depth.png")
         f.drain()
 

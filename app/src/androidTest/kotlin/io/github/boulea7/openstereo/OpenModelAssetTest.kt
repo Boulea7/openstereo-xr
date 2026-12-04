@@ -48,8 +48,9 @@ class OpenModelAssetTest {
     }
 
     @Test
-    fun fourLicenseTextsArePackaged() {
+    fun allModelLicenseTextsArePackaged() {
         listOf(
+            "model-licenses/ZipDepth-MIT.txt",
             "model-licenses/MiDaS-MIT.txt",
             "model-licenses/EfficientNet-Apache-2.0.txt",
             "model-licenses/LiteRT-NOTICES.txt",

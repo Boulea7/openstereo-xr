@@ -107,6 +107,20 @@ interface OpenCopy {
 
     // ---- 深度模式与模型回执 ----
     val depthMode: String
+    val aiConversion: String
+    val layout: String
+    val layoutAuto: String
+    val mono: String
+    val sbs: String
+    val halfSbs: String
+    val topBottom: String
+    val halfTopBottom: String
+    val spatialPreview: String
+    val convergence: String
+    val temporalSmooth: String
+    val modelStats: String
+    val depthRate: String
+    val warpTime: String
     val depthQuick: String
     val depthModel: String
     val depthMap: String
@@ -196,7 +210,7 @@ object OpenCopyZh : OpenCopy {
     override val uriExpired: String = "上次文件的访问权限已失效。请用「打开文件」重新选择。"
 
     override val guideBody: String =
-        "选择本地照片或视频，所有深度计算都在头显上离线完成；戴上头显即可看到左右眼立体画面。"
+        "打开照片或视频，在放映窗的「调整」中开启 AI 2D 转立体。深度计算在头显本地完成。"
     override val guideDismiss: String = "不再提示"
     override val guideCloseDesc: String = "关闭引导"
 
@@ -233,8 +247,22 @@ object OpenCopyZh : OpenCopy {
     override val presetStrong: String = "强烈 80%"
 
     override val depthMode: String = "深度模式"
+    override val aiConversion: String = "AI 2D 转立体"
+    override val layout: String = "片源布局"
+    override val layoutAuto: String = "自动"
+    override val mono: String = "原始 2D"
+    override val sbs: String = "左右并排"
+    override val halfSbs: String = "半宽左右"
+    override val topBottom: String = "上下排列"
+    override val halfTopBottom: String = "半高上下"
+    override val spatialPreview: String = "空间片源 · 平面预览"
+    override val convergence: String = "零视差平面"
+    override val temporalSmooth: String = "视频深度防闪烁"
+    override val modelStats: String = "模型推理"
+    override val depthRate: String = "估深帧率"
+    override val warpTime: String = "双眼合成"
     override val depthQuick: String = "快速估深"
-    override val depthModel: String = "MiDaS 模型"
+    override val depthModel: String = "端侧模型"
     override val depthMap: String = "深度图"
     override val preparingModel: String = "正在准备立体画面…"
     override val openingMedia: String = "正在读取画面…"
@@ -275,7 +303,7 @@ object OpenCopyZh : OpenCopy {
             "· 不声明 INTERNET 权限，Manifest 不含任何 uses-permission，应用在系统层面无法访问网络；\n" +
             "· 没有账号、登录、统计 SDK、广告 SDK 或崩溃上报；\n" +
             "· 你选择的照片与视频、深度估计与 DIBR 立体合成全部在设备本地完成，媒体不会离开头显；\n" +
-            "· 播放位置、强度、眼序与设置只写入应用私有 SharedPreferences，allowBackup=false；\n" +
+            "· 最近播放位置和各文件的布局、转换开关及深度设置保存在应用私有 SharedPreferences，allowBackup=false；\n" +
             "· 通过系统文件选择器或「打开方式」当场授权单个文档，可在系统设置中清除数据或卸载以撤销全部授权。\n\n" +
             "完整隐私政策见仓库 PRIVACY.md。"
     override val privacyBackDesc: String = "返回设置"
@@ -349,8 +377,22 @@ object OpenCopyEn : OpenCopy {
     override val presetStrong: String = "Strong 80%"
 
     override val depthMode: String = "Depth mode"
+    override val aiConversion: String = "AI 2D to stereo"
+    override val layout: String = "Source layout"
+    override val layoutAuto: String = "Auto"
+    override val mono: String = "Original 2D"
+    override val sbs: String = "Side by side"
+    override val halfSbs: String = "Half-width SBS"
+    override val topBottom: String = "Top / bottom"
+    override val halfTopBottom: String = "Half-height top / bottom"
+    override val spatialPreview: String = "Spatial source · flat preview"
+    override val convergence: String = "Convergence"
+    override val temporalSmooth: String = "Stabilize video depth"
+    override val modelStats: String = "Inference"
+    override val depthRate: String = "Depth rate"
+    override val warpTime: String = "Stereo warp"
     override val depthQuick: String = "Quick depth"
-    override val depthModel: String = "MiDaS model"
+    override val depthModel: String = "On-device model"
     override val depthMap: String = "Depth map"
     override val preparingModel: String = "Preparing the stereo view…"
     override val openingMedia: String = "Opening media…"
@@ -394,7 +436,7 @@ object OpenCopyEn : OpenCopy {
             "· It declares no INTERNET permission and the Manifest contains no uses-permission, so the app cannot reach the network at the system level;\n" +
             "· There are no accounts, sign-in, analytics SDKs, ad SDKs or crash reporting;\n" +
             "· The photos and videos you choose, depth estimation and DIBR stereo compositing all run on-device; media never leaves the headset;\n" +
-            "· Playback position, strength, eye order and settings are stored only in app-private SharedPreferences, with allowBackup=false;\n" +
+            "· The last playback position and per-file layout, conversion and depth settings are stored in app-private SharedPreferences, with allowBackup=false;\n" +
             "· The system file picker or Open-with grants access to one document at a time; clear app data or uninstall to revoke every grant.\n\n" +
             "The full privacy policy is in PRIVACY.md in the repository."
     override val privacyBackDesc: String = "Back to settings"

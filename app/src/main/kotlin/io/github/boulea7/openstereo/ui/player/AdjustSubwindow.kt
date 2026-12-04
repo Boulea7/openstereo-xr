@@ -46,6 +46,7 @@ import io.github.boulea7.openstereo.app.OpenState
 import io.github.boulea7.openstereo.core.StrengthPreset
 import io.github.boulea7.openstereo.depth.DepthModelGate
 import io.github.boulea7.openstereo.i18n.OpenCopy
+import io.github.boulea7.openstereo.stereo.SourceLayout
 import io.github.boulea7.openstereo.spatial.HapticAction
 import io.github.boulea7.openstereo.spatial.LocalOpenHapticPort
 import io.github.boulea7.openstereo.tokens.OpenTokens
@@ -80,6 +81,11 @@ data class AdjustActions(
     val onPickDepth: () -> Unit = {},
     val onRemoveMap: () -> Unit = {},
     val onClose: () -> Unit = {},
+    val onConversion: (Boolean) -> Unit = {},
+    val onLayout: (SourceLayout?) -> Unit = {},
+    val onConvergence: (Float) -> Unit = {},
+    val onConvergenceCommit: () -> Unit = {},
+    val onTemporalSmooth: (Boolean) -> Unit = {},
 )
 
 /**
@@ -126,6 +132,11 @@ fun AdjustSubwindow(
                 onPickDepth = { picker.pickDepth() },
                 onRemoveMap = controller::removeDepthMap,
                 onClose = onClose,
+                onConversion = controller::setConversionEnabled,
+                onLayout = controller::setLayoutOverride,
+                onConvergence = controller::setConvergence,
+                onConvergenceCommit = controller::commitConvergence,
+                onTemporalSmooth = controller::setTemporalSmooth,
             ),
         )
     }
@@ -201,7 +212,7 @@ fun AdjustContent(
                 contentDescription = copy.closeDesc,
                 onClick = {
                     haptics.commitPinch()
-                    actions.onClose
+                    actions.onClose()
                 },
                 iconSize = 22,
             )
@@ -218,7 +229,9 @@ fun AdjustContent(
                 OpenErrorBanner(text = errorText)
             }
 
-            AdjustGroupCard(title = copy.depthMode) {
+            AdjustGroupCard(title = copy.aiConversion) { AiAdjustControls(state, copy, actions) }
+
+            if (state.converting) AdjustGroupCard(title = copy.depthMode) {
                 OpenSegmented<DepthMode>(
                     options = listOf(
                         OpenSegmentOption(
@@ -248,7 +261,7 @@ fun AdjustContent(
                 )
             }
 
-            AdjustGroupCard(title = copy.strength) {
+            if (state.converting) AdjustGroupCard(title = copy.strength) {
                 OpenSliderRow(
                     label = copy.strength,
                     value = sliderValue,
@@ -353,7 +366,7 @@ fun AdjustContent(
                 )
             }
 
-            AdjustGroupCard(title = copy.depthMap) {
+            if (state.converting) AdjustGroupCard(title = copy.depthMap) {
                 if (state.isVideo) {
                     Text(
                         text = copy.mapOnlyPhoto,
@@ -486,7 +499,7 @@ private fun AdjustGroupCard(
 
 /**
  * 三档预设 chip：≥60dp 高热区、Role.Button + selected 语义；
- * 选中为 Ink1 深面奶白字，未选为玻璃胶囊 + 冷墨字。
+ * A check mark identifies the selected preset on the white glass fill.
  */
 @Composable
 private fun PresetChip(
@@ -501,7 +514,7 @@ private fun PresetChip(
             .heightIn(min = OpenTokens.HitMin)
             .sizeIn(minWidth = 60.dp)
             .clip(RoundedCornerShape(OpenTokens.RadiusPill))
-            .background(if (selected) OpenTokens.Ink1 else OpenTokens.GlassPill)
+            .background(if (selected) OpenTokens.GlassElevated else OpenTokens.GlassPill)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -516,10 +529,10 @@ private fun PresetChip(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = label,
+            text = if (selected) "✓ $label" else label,
             fontSize = OpenTokens.MetaSize,
             fontWeight = OpenTokens.WeightSemibold,
-            color = if (selected) OpenTokens.Paper2 else OpenTokens.Ink1,
+            color = if (selected) OpenTokens.CyanStrong else OpenTokens.Ink1,
             // 英文标签（如 "Standard 45%"）在 400dp 窄面板三等分 chip 内允许
             // 按空格折成两行，绝不省略号截断；语义 contentDescription 仍是完整标签。
             maxLines = 2,

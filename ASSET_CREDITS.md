@@ -106,3 +106,10 @@ L/R 眼序标记、玻璃卡片与 glyph），详情图中的界面帧来自
 **仍待产出（作者侧 / Day9-B1）**：`store/openstereo-demo.mp4`
 （<3 分钟真实实录，SPEC §10.3）与应用内 R1001 原创品牌图层重渲染；
 这两项不阻塞 v0.1 提交，完成后在本表追加哈希行。
+
+
+## 离线 AI 模型与商店详情图
+
+ZipDepth Base 的原始检查点来自 Fabio Tosi 发布的 MIT 仓库。OpenStereo 独立导出 LiteRT 图，原始及导出权重的校验值均随应用登记。[模型清单](app/src/main/assets/model-manifest.json) · [上游许可](app/src/main/assets/model-licenses/ZipDepth-MIT.txt)
+
+AI 详情图复用本项目的真实 Compose 面板。样片继续使用上表的美国国家公园管理局公有领域照片 *Dead Mesquite*。新详情图的字体来自本地素材目录的 Noto Sans SC，SIL Open Font License 1.1。商店图片仅包含字形栅格。[字体许可](tools/fonts/NotoSansSC-OFL.txt)

@@ -252,13 +252,14 @@ class ControllerFixtures {
         "android.resource://test.pkg/raw/${kind.rawName}"
     }
 
-    fun controller(): io.github.boulea7.openstereo.app.OpenStereoController =
+    fun controller(depthExecutor: java.util.concurrent.ExecutorService? = null): io.github.boulea7.openstereo.app.OpenStereoController =
         io.github.boulea7.openstereo.app.OpenStereoController(
             scheduler = scheduler,
             clock = clock,
             checkpoints = checkpoints,
             mediaSources = mediaFactory,
             depthEngines = depthFactory,
+            depthExecutor = depthExecutor,
             audioPorts = audioFactory,
             i18n = i18n,
             sampleUriBuilder = sampleUriBuilder,

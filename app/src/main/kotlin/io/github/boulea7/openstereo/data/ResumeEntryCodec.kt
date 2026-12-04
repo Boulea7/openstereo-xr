@@ -1,5 +1,7 @@
 package io.github.boulea7.openstereo.data
 
+import io.github.boulea7.openstereo.stereo.SourceLayout
+
 /**
  * 按文件记忆的恢复条目（WP3 纯 Kotlin 数据契约）。
  *
@@ -27,6 +29,10 @@ data class OpenResumeEntry(
     val highContrast: Boolean = false,
     val reduceMotion: Boolean = false,
     val guideDismissed: Boolean = false,
+    val conversionEnabled: Boolean = false,
+    val convergence: Float = 0.5f,
+    val temporalSmooth: Boolean = true,
+    val layoutOverride: SourceLayout? = null,
 ) {
     /** 编码为蛇形键的字符串 Map（null 可空字段编码为空串）。 */
     fun encode(): Map<String, String> = ResumeEntryCodec.encode(this)
@@ -73,8 +79,21 @@ object ResumeEntryCodec {
     const val KEY_REDUCE_MOTION = "reduce_motion"
     const val KEY_GUIDE_DISMISSED = "guide_dismissed"
 
+    private const val KEY_CONVERSION = "conversion_enabled"
+    private const val KEY_CONVERGENCE = "convergence"
+    private const val KEY_SMOOTH = "temporal_smooth"
+    private const val KEY_LAYOUT = "source_layout"
+    internal val profileKeys = setOf(
+        KEY_CONVERSION, KEY_CONVERGENCE, KEY_SMOOTH, KEY_LAYOUT, KEY_STRENGTH, KEY_STRENGTH_PRESET,
+        KEY_DEPTH_MODE, KEY_SWAPPED, KEY_MAP_URI,
+    )
+
     fun encode(entry: OpenResumeEntry): Map<String, String> = linkedMapOf(
         KEY_URI to entry.uri,
+        KEY_CONVERSION to entry.conversionEnabled.toString(),
+        KEY_CONVERGENCE to entry.convergence.toString(),
+        KEY_SMOOTH to entry.temporalSmooth.toString(),
+        KEY_LAYOUT to entry.layoutOverride?.name.orEmpty(),
         KEY_TITLE to entry.title,
         KEY_IS_VIDEO to entry.isVideo.toString(),
         KEY_DURATION_MS to entry.durationMs.toString(),
@@ -119,6 +138,10 @@ object ResumeEntryCodec {
 
         return OpenResumeEntry(
             uri = uri,
+            conversionEnabled = map[KEY_CONVERSION] == TRUE,
+            convergence = map[KEY_CONVERGENCE]?.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f,
+            temporalSmooth = map[KEY_SMOOTH] != "false",
+            layoutOverride = SourceLayout.entries.find { it.name == map[KEY_LAYOUT] },
             title = map[KEY_TITLE].orEmpty(),
             isVideo = isVideo,
             durationMs = duration,

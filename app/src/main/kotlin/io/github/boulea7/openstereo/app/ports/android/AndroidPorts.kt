@@ -32,6 +32,7 @@ import io.github.boulea7.openstereo.depth.ModelDepthProvider
 import io.github.boulea7.openstereo.depth.QuickDepthProvider
 import io.github.boulea7.openstereo.depth.MonocularDepth
 import io.github.boulea7.openstereo.media.openMedia
+import io.github.boulea7.openstereo.media.stereoTrackLayout
 import io.github.boulea7.openstereo.media.openStreamingVideo
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
@@ -84,6 +85,8 @@ class PrefsCheckpointStore(context: Context) : CheckpointStore {
     private val settings = OpenSettingsStore(appContext)
 
     override fun load(): OpenResumeEntry? = settings.load()
+
+    override fun loadProfile(uri: String): OpenResumeEntry? = settings.loadProfile(uri)
 
     override fun save(entry: OpenResumeEntry) {
         settings.save(entry)
@@ -150,6 +153,7 @@ class AndroidMediaFrameSource(private val context: Context) : MediaFrameSource {
                             hasAudioTrack = hasAudioTrack,
                             title = displayName(uri) ?: uri.lastPathSegment.orEmpty(),
                             firstFrame = FramePixels(bitmap.width, bitmap.height, pixels),
+                            layoutHint = if (isVideo) packedLayout(uri) else null,
                         ),
                     )
                 } finally {
@@ -197,6 +201,12 @@ class AndroidMediaFrameSource(private val context: Context) : MediaFrameSource {
         media = null
         openExecutor.shutdown()
     }
+
+    private fun packedLayout(uri: Uri) = runCatching {
+        appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { fd ->
+            fd.createInputStream().use { stream -> stereoTrackLayout(stream.channel, fd.startOffset, fd.length) }
+        }
+    }.getOrNull()
 
     private fun displayName(uri: Uri): String? = try {
         appContext.contentResolver.query(
@@ -319,6 +329,7 @@ class AndroidDepthRouterFactory(
         quick = QuickDepthProvider(),
         model = ModelDepthProvider(
             sessionFactory = { AndroidMonocularModelSession(appContext) },
+            throttleMs = 0L, // The controller schedules inference and invalidates cached maps on cuts.
         ),
         map = MapDepthProvider(ImageDecoderMapImageLoader(appContext)),
         onFallback = onFallback,
@@ -382,13 +393,8 @@ class AndroidAudioPortFactory(private val context: Context) : AudioPortFactory {
 object OpenStereoControllers {
     fun create(context: Context): OpenStereoController {
         val appContext = context.applicationContext
-        // 控制器实例先于路由工厂存在：路由回退回调在首帧合成时才触发，
-        // 届时 controller 已赋值；回退事件交控制器统一置错误态 / 切 QUICK。
-        var controller: OpenStereoController? = null
-        val depthFactory = AndroidDepthRouterFactory(appContext) { errorKey ->
-            controller?.handleDepthFallback(errorKey)
-        }
-        controller = OpenStereoController(
+        val depthFactory = AndroidDepthRouterFactory(appContext)
+        return OpenStereoController(
             // WP6：控制器串行逻辑走专用 stereo-frames HandlerThread；音频端口
             // 内部经 AndroidMainBridge 回到主线程满足 MovieAudio 契约。
             scheduler = io.github.boulea7.openstereo.app.ProductionFrameScheduler(),
@@ -396,11 +402,13 @@ object OpenStereoControllers {
             checkpoints = PrefsCheckpointStore(appContext),
             mediaSources = AndroidMediaSourceFactory(appContext),
             depthEngines = depthFactory,
+            depthExecutor = Executors.newSingleThreadExecutor { work ->
+                Thread(work, "openstereo-depth-requests").apply { isDaemon = true }
+            },
             audioPorts = AndroidAudioPortFactory(appContext),
             sampleUriBuilder = { kind ->
                 "android.resource://${appContext.packageName}/raw/${kind.rawName}"
             },
         )
-        return controller
     }
 }
