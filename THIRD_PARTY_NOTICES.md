@@ -62,6 +62,21 @@ OpenStereo WP2 以**冻结快照**方式复制了个人项目 `pico-space-pro-ki
   默认目录随 `tools/` 位置仍解析为 `<root>/app/build/generated/depth-assets`）、
   `tools/render_motion.py`、`tools/render_sync_sample.py`（原创样片再生成器）。
 
+- **WP3/WP4 产品化重写（非整体复制）**：`app/src/main/kotlin/io/github/boulea7/openstereo/app/OpenStereoController.kt`
+  与 `app/OpenState.kt` 由参考示例的 `ViewerController.kt`（MIT, Copyright (c) 2026 Boulea7）
+  作为交互与状态机蓝本独立重写：`sourceVersion/frameVersion/mapVersion` 代际丢弃、
+  新源首帧成功前保留旧源、`PlaybackClock` 音频时钟优先 + 锚点推算、5s 检查点节流与
+  暂停/seek/换源强制落盘、音频焦点/失败/自然结束三路径等语义按蓝本重新实现；
+  控制器不依赖 Compose/Android View，框架能力经 `app/ports/` 端口注入，
+  由 `app/ports/android/AndroidPorts.kt` 适配到上述 vendored 内核。
+  WP3 的 `core/PlaybackClock.kt`、`core/DepthThrottlePolicy.kt`、`core/PlaybackPolicy.kt`、
+  `i18n/OpenStrings.kt`、`data/ResumeEntryCodec.kt` 为本仓原创纯 Kotlin 层。
+  WP4 将参考示例 7 个 androidTest 类（DeviceMedia/NeuralPlayback/AudioSync/
+  ResumePlayback/ResumeStore/SequentialPlayback/AdaptivePlayback，共 25 个 `@Test`
+  以锁定快照为准）与 `MediaTestRunner` 迁移到新包；其中直接驱动内核的 4 类仅改包名/导入，
+  驱动旧 `ViewerController` 的 3 类经 `androidTest/.../InstrumentedControllerSupport.kt`
+  的 `LegacyViewerFacade` 桥接到新控制器，场景与断言保持不变。
+
 ### 1.1 内核 MIT 许可全文
 
 ```

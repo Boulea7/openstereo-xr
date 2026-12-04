@@ -71,7 +71,17 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
 
+    // Controller exposes StateFlow<OpenState>; the core controller itself stays
+    // free of Compose/Android View and is unit-tested with deterministic fakes.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+
     testImplementation(libs.junit)
+
+    // Instrumented tests (WP4 migration of the stereo-viewer device suites plus
+    // manifest/asset guards). MediaTestRunner never opens a Spatial window.
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation(libs.androidx.test.core)
 }
 
 // Required by PICO Spatial BOM so upstream Compose UI artifacts do not collide

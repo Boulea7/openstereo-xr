@@ -1,15 +1,884 @@
 package io.github.boulea7.openstereo.app
 
+import io.github.boulea7.openstereo.app.ports.AudioPortFactory
+import io.github.boulea7.openstereo.app.ports.CheckpointStore
+import io.github.boulea7.openstereo.app.ports.Clock
+import io.github.boulea7.openstereo.app.ports.DepthEngineFactory
+import io.github.boulea7.openstereo.app.ports.FramePixels
+import io.github.boulea7.openstereo.app.ports.FrameScheduler
+import io.github.boulea7.openstereo.app.ports.MediaFrameSource
+import io.github.boulea7.openstereo.app.ports.MediaOpenResult
+import io.github.boulea7.openstereo.app.ports.MediaSourceFactory
+import io.github.boulea7.openstereo.core.DepthThrottlePolicy
+import io.github.boulea7.openstereo.core.LatestDepthCache
+import io.github.boulea7.openstereo.core.PlaybackClock
+import io.github.boulea7.openstereo.core.PlaybackPolicy
+import io.github.boulea7.openstereo.core.StrengthPreset
+import io.github.boulea7.openstereo.data.DepthModeKeys
+import io.github.boulea7.openstereo.data.OpenResumeEntry
+import io.github.boulea7.openstereo.i18n.OpenCopy
+import io.github.boulea7.openstereo.i18n.OpenI18n
+import io.github.boulea7.openstereo.stereo.StereoConverter
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.abs
+import kotlin.math.max
+
 /**
- * Process-level OpenStereo controller placeholder (WP1 scaffold).
+ * OpenStereo v0.1 单一控制器（WP4）。
  *
- * WP3 replaces this with the real single controller: Compose state
- * (frame / title / loading / error / playback / strength / eye order /
- * depth mode / mute / recent record), generation tokens and the media
- * thread ownership. The UI never touches MediaPlayer / MediaCodec / LiteRT
- * directly; all media operations go through the controller.
+ * 由 stereo-viewer `ViewerController`（MIT 蓝本，见 THIRD_PARTY_NOTICES）
+ * 产品化重写：状态机 / 代际丢弃 / 时钟锚点 / 检查点节流语义按蓝本重写，
+ * 但控制器不依赖 Compose 与 Android View——所有框架能力经
+ * [FrameScheduler] / [Clock] / [CheckpointStore] / 媒体·深度·音频端口注入，
+ * 状态经 `StateFlow<OpenState>` 与 `StateFlow<RenderedPair?>` 暴露，
+ * 因此全部关键路径可在纯 JVM 用假端口确定性测试。
+ *
+ * 线程模型：控制器的串行逻辑都投递到 [scheduler]；生产适配（WP5 接线）
+ * 可把 scheduler 接到主线程 Handler（与 vendored MovieAudio 的主线程契约一致）
+ * 或专用帧线程，端口实现自行负责解码/推理线程。
  */
-class OpenStereoController {
-    // WP1: no state yet. Kept as the documented process-level seam so
-    // OpenApplication already owns the single controller field.
+class OpenStereoController(
+    private val scheduler: FrameScheduler,
+    private val clock: Clock,
+    private val checkpoints: CheckpointStore,
+    private val mediaSources: MediaSourceFactory,
+    private val depthEngines: DepthEngineFactory,
+    private val audioPorts: AudioPortFactory,
+    val i18n: OpenI18n = OpenI18n(),
+    private val sampleUriBuilder: (SampleKind) -> String = { kind ->
+        "android.resource://io.github.boulea7.openstereo/raw/${kind.rawName}"
+    },
+) {
+    /** 当前双语文案表（语言跟随 [OpenI18n] 的系统/覆盖设置）。 */
+    val copy: OpenCopy get() = i18n.copy
+
+    private val playbackClock = PlaybackClock(clock::elapsedRealtime)
+    private val throttle = DepthThrottlePolicy(clock::elapsedRealtime)
+    private val depthCache = LatestDepthCache<IntArray>()
+
+    private val _state = MutableStateFlow(OpenState())
+    val state: StateFlow<OpenState> = _state.asStateFlow()
+
+    private val _frames = MutableStateFlow<RenderedPair?>(null)
+    /** 最新发布的 SBS 合成帧；UI 收集后包装为 Bitmap / StereoImage。 */
+    val frames: StateFlow<RenderedPair?> = _frames.asStateFlow()
+
+    // ---- 代际与工作状态 ----
+    @Volatile private var sourceVersion = 0
+    @Volatile private var mapVersion = 0
+    private var depthGeneration = 0L
+    private var lastCheckpointElapsed = 0L
+    private var strengthPreset: String? = null
+    /** 「对比原图」临时保存的原强度；非 null 表示当前处于对比（强度临时 0）。 */
+    private var comparisonStrength: Float? = null
+
+    private var activeSource: MediaFrameSource? = null
+    private var depthEngine: io.github.boulea7.openstereo.app.ports.DepthEnginePort? = null
+    private var audio: io.github.boulea7.openstereo.app.ports.AudioPort? = null
+    private var audioActive = false
+
+    private var mapUri: String? = null
+    /** 当前源单眼帧尺寸（深度图宽高比校验用）。 */
+    private var currentEyeWidth = 0
+    private var currentEyeHeight = 0
+    /** 图片源首帧像素缓存：调强度/眼序只重合成，不重新解码。 */
+    private var cachedImagePixels: FramePixels? = null
+    private var imageDepthCache: Pair<String, IntArray>? = null
+    private var mapDepthCache: Pair<String, IntArray>? = null
+
+    private val deliveryTimes = ArrayDeque<Long>()
+    private var released = false
+
+    /** 渲染循环自调度句柄（removeCallbacks 需要同一实例）。 */
+    private val renderTick: () -> Unit = { renderFrame(exact = false) }
+
+    // ================= 生命周期 =================
+
+    /** Activity/Application 附着：加载最近检查点作为恢复卡数据。 */
+    fun attach() {
+        if (released) return
+        val entry = checkpoints.load() ?: return
+        _state.value = _state.value.copy(
+            resume = entry,
+            guideDismissed = entry.guideDismissed,
+            highContrast = entry.highContrast,
+            reduceMotion = entry.reduceMotion,
+        )
+    }
+
+    /** Activity onResume：若此前在播放则重启渲染循环与音频。 */
+    fun resume() {
+        if (released) return
+        val s = _state.value
+        if (s.playing && activeSource != null) {
+            ensureAudioStarted(currentPosition())
+            scheduler.removeCallbacks(renderTick)
+            scheduler.post(renderTick)
+        }
+    }
+
+    /** Activity onPause / 后台：强制检查点并暂停播放（画面与声音冻结）。 */
+    fun pause() {
+        if (released) return
+        val s = _state.value
+        if (s.isVideo && s.playing) {
+            // 先取时钟位置并落状态，再写强制检查点，保证书签位置与冻结帧一致。
+            val pos = currentPosition()
+            playbackClock.reset(pos, clock.elapsedRealtime())
+            _state.value = s.copy(positionMs = pos)
+            forceCheckpoint()
+            audioActive = false
+            audio?.pause()
+            scheduler.removeCallbacks(renderTick)
+            _state.value = _state.value.copy(playing = false, phase = Phase.PAUSED)
+        } else {
+            forceCheckpoint()
+        }
+    }
+
+    fun detach() {
+        // 进程级控制器随 Application 存活；Activity 销毁不释放端口。
+    }
+
+    /** 彻底释放（测试 / 进程退出）：检查点 + 全部端口 + 调度器。 */
+    fun release() {
+        if (released) return
+        released = true
+        runCatching { forceCheckpoint() }
+        scheduler.removeCallbacks(renderTick)
+        scheduler.shutdown()
+        runCatching { audio?.release() }
+        audio = null
+        audioActive = false
+        runCatching { depthEngine?.close() }
+        depthEngine = null
+        runCatching { activeSource?.close() }
+        activeSource = null
+        cachedImagePixels = null
+        _frames.value = null
+    }
+
+    // ================= 打开媒体 =================
+
+    /** 打开三个内置原创/公共领域样片之一（URI 为 android.resource）。 */
+    fun openSample(kind: SampleKind) {
+        val name = when (kind) {
+            SampleKind.PHOTO -> copy.samplePhotoName
+            SampleKind.MOTION -> copy.sampleMotionName
+            SampleKind.SYNC -> copy.sampleSyncName
+        }
+        openMediaUri(sampleUriBuilder(kind), title = name, videoHint = kind != SampleKind.PHOTO)
+    }
+
+    /**
+     * 打开 content / android.resource URI。
+     * 代际号丢弃过期打开；新源首帧成功前保留旧源；失败置 ERROR + errorKey。
+     */
+    fun openMediaUri(
+        uri: String,
+        title: String? = null,
+        videoHint: Boolean? = null,
+        saved: OpenResumeEntry? = null,
+    ) {
+        if (released) return
+        val version = ++sourceVersion
+        scheduler.removeCallbacks(renderTick)
+        forceCheckpoint()
+        closeAudio()
+        _state.value = _state.value.copy(
+            phase = Phase.OPENING,
+            loading = true,
+            errorKey = null,
+        )
+        val source = mediaSources.create()
+        source.open(uri, videoHint) { result ->
+            scheduler.post {
+                if (version != sourceVersion) {
+                    runCatching { source.close() }
+                    return@post
+                }
+                when (result) {
+                    is MediaOpenResult.Opened -> acceptOpen(source, result, uri, title, saved)
+                    is MediaOpenResult.Failed -> {
+                        runCatching { source.close() }
+                        onOpenFailed(result.errorKey)
+                    }
+                }
+            }
+        }
+    }
+
+    /** 「继续上次 / 重新打开」：先做授权校验，失效置 uri_expired。 */
+    fun resumeLast() {
+        val entry = _state.value.resume ?: checkpoints.load() ?: return
+        if (!checkpoints.isUriAccessible(entry.uri)) {
+            _state.value = _state.value.copy(phase = Phase.ERROR, errorKey = ERR_URI_EXPIRED)
+            return
+        }
+        openMediaUri(
+            uri = entry.uri,
+            title = entry.title.takeIf { it.isNotBlank() },
+            videoHint = entry.isVideo,
+            saved = entry,
+        )
+    }
+
+    /** 关闭恢复卡（仅本会话隐藏；记录仍在存储中）。 */
+    fun dismissResumeCard() {
+        _state.value = _state.value.copy(resume = null)
+    }
+
+    private fun acceptOpen(
+        source: MediaFrameSource,
+        opened: MediaOpenResult.Opened,
+        uri: String,
+        titleOverride: String?,
+        saved: OpenResumeEntry?,
+    ) {
+        // 新源首帧已成功：此刻才替换并关闭旧源。
+        activeSource?.close()
+        activeSource = source
+
+        depthGeneration++
+        throttle.reset()
+        depthCache.clear()
+        imageDepthCache = null
+        mapDepthCache = null
+        mapUri = saved?.mapUri
+        cachedImagePixels = if (!opened.isVideo) opened.firstFrame else null
+        currentEyeWidth = opened.firstFrame.width
+        currentEyeHeight = opened.firstFrame.height
+
+        val startPosition = (saved?.positionMs ?: 0L).coerceIn(0L, opened.durationMs)
+        playbackClock.durationMs = opened.durationMs
+        playbackClock.reset(startPosition, clock.elapsedRealtime())
+        deliveryTimes.clear()
+
+        val current = _state.value
+        val restored = saved != null
+        val restoredStrength = saved?.strength?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+        strengthPreset = saved?.strengthPreset
+
+        _state.value = OpenState(
+            phase = if (opened.isVideo && !restored) Phase.PLAYING else Phase.READY,
+            title = titleOverride?.takeIf { it.isNotBlank() } ?: opened.title,
+            uri = uri,
+            isVideo = opened.isVideo,
+            durationMs = opened.durationMs,
+            positionMs = startPosition,
+            playing = opened.isVideo && !restored,
+            muted = saved?.muted ?: current.muted,
+            strength = restoredStrength ?: current.strength,
+            swapped = saved?.swapped ?: current.swapped,
+            previewPair = saved?.previewPair ?: current.previewPair,
+            depthMode = when (saved?.depthMode) {
+                DepthModeKeys.MODEL -> DepthMode.MODEL
+                DepthModeKeys.MAP -> if (saved.mapUri != null) DepthMode.MAP else DepthMode.QUICK
+                else -> DepthMode.QUICK
+            },
+            hasAudioTrack = opened.hasAudioTrack,
+            resume = saved ?: current.resume,
+            guideDismissed = saved?.guideDismissed ?: current.guideDismissed,
+            highContrast = saved?.highContrast ?: current.highContrast,
+            reduceMotion = saved?.reduceMotion ?: current.reduceMotion,
+            panelOpen = current.panelOpen,
+            settingsOpen = current.settingsOpen,
+            playerWindowOpen = current.playerWindowOpen,
+            frameEpoch = current.frameEpoch,
+            pairWidth = current.pairWidth,
+            pairHeight = current.pairHeight,
+        )
+
+        openAudio(uri, opened.hasAudioTrack, _state.value.muted)
+
+        // 首帧立即合成发布（图片即最终帧；视频为第 0 帧）。
+        composeAndPublish(opened.firstFrame, startPosition)
+
+        checkpoint(force = true)
+
+        if (_state.value.playing) {
+            scheduleRenderLoop()
+        } else if (opened.isVideo && startPosition > 0L) {
+            // 恢复到保存位置：出一张精确帧。
+            scheduler.post { renderFrame(exact = true) }
+        }
+    }
+
+    private fun onOpenFailed(errorKey: String) {
+        _state.value = _state.value.copy(
+            phase = Phase.ERROR,
+            loading = false,
+            errorKey = errorKey.ifBlank { ERR_MEDIA_UNREADABLE },
+        )
+    }
+
+    // ================= 播放控制 =================
+
+    fun togglePlay() {
+        val s = _state.value
+        if (activeSource == null || !s.isVideo) return
+
+        if (s.playing) {
+            audioActive = false
+            audio?.pause()
+            scheduler.removeCallbacks(renderTick)
+            val pos = currentPosition()
+            playbackClock.reset(pos, clock.elapsedRealtime())
+            _state.value = s.copy(playing = false, phase = Phase.PAUSED, positionMs = pos)
+            forceCheckpoint()
+            return
+        }
+
+        // ENDED 重播或位置在结尾：归零。
+        val from = if (s.phase == Phase.ENDED || s.positionMs >= s.durationMs) 0L else s.positionMs
+        playbackClock.reset(from, clock.elapsedRealtime())
+        audio?.seekTo(from)
+        _state.value = s.copy(
+            playing = true,
+            phase = Phase.PLAYING,
+            positionMs = from,
+            audioInterrupted = false,
+            errorKey = if (s.audioFailed) ERR_AUDIO_FAILED else null,
+        )
+        forceCheckpoint()
+        ensureAudioStarted(from)
+        scheduler.removeCallbacks(renderTick)
+        scheduler.post(renderTick)
+    }
+
+    fun seek(positionMs: Long) {
+        val s = _state.value
+        if (activeSource == null || !s.isVideo) return
+        val target = PlaybackPolicy.clampSeek(positionMs, s.durationMs)
+
+        audioActive = false
+        audio?.pause()
+        audio?.seekTo(target)
+        playbackClock.reset(target, clock.elapsedRealtime())
+        depthGeneration++
+        throttle.reset()
+        depthCache.clear()
+        scheduler.removeCallbacks(renderTick)
+
+        _state.value = s.copy(
+            positionMs = target,
+            phase = if (s.playing) Phase.PLAYING else Phase.PAUSED,
+            errorKey = null,
+            audioInterrupted = false,
+        )
+        forceCheckpoint()
+        scheduler.post { renderFrame(exact = true) }
+        if (s.playing) scheduleRenderLoop()
+    }
+
+    fun toggleMute() {
+        val s = _state.value
+        if (!s.hasAudioTrack) return
+        val newMuted = !s.muted
+        _state.value = s.copy(muted = newMuted)
+        audio?.setMuted(newMuted)
+        forceCheckpoint()
+        // 焦点中断后用户「静音继续」：静音同时恢复播放。
+        if (newMuted && s.audioInterrupted && !s.playing) togglePlay()
+    }
+
+    /** 音频媒体时钟位置（ms）；音频未活跃 / 无端口时返回 null（测试与 UI 回执用）。 */
+    fun audioPositionMs(): Long? = if (audioActive) audio?.positionMs() else null
+
+    // ================= 深度 / 眼序 / 对照 =================
+
+    fun setStrength(value: Float) {
+        if (!value.isFinite()) return
+        _state.value = _state.value.copy(strength = value.coerceIn(0f, 1f))
+        strengthPreset = null
+        checkpoint(force = false)
+        requestRecompose()
+    }
+
+    fun setPreset(preset: StrengthPreset) {
+        strengthPreset = preset.name
+        _state.value = _state.value.copy(strength = preset.strength)
+        forceCheckpoint()
+        requestRecompose()
+    }
+
+    /** 对比原图：首次保存当前强度并临时归零；再次调用恢复。 */
+    fun toggleCompare() {
+        val current = _state.value.strength
+        if (comparisonStrength == null) {
+            comparisonStrength = current
+            setStrength(0f)
+        } else {
+            val restore = comparisonStrength ?: StrengthPreset.STANDARD.strength
+            comparisonStrength = null
+            _state.value = _state.value.copy(strength = restore)
+            requestRecompose()
+        }
+    }
+
+    fun toggleSwap() {
+        _state.value = _state.value.copy(swapped = !_state.value.swapped)
+        forceCheckpoint()
+        requestRecompose()
+    }
+
+    fun togglePairPreview() {
+        _state.value = _state.value.copy(previewPair = !_state.value.previewPair)
+        forceCheckpoint()
+    }
+
+    fun setDepthMode(mode: DepthMode) {
+        val s = _state.value
+        if (mode == DepthMode.MAP && mapUri == null) return
+        if (mode == s.depthMode) {
+            requestRecompose()
+            return
+        }
+        _state.value = s.copy(
+            depthMode = mode,
+            preparingModel = mode == DepthMode.MODEL && s.strength > 0f,
+            errorKey = null,
+        )
+        depthGeneration++
+        throttle.reset()
+        depthCache.clear()
+        forceCheckpoint()
+        requestRecompose()
+    }
+
+    /**
+     * 打开外部灰度深度图（仅图片）。先用独立探针源读尺寸做宽高比 ±2% 校验，
+     * 不匹配置 map_aspect；通过后记录 mapUri 并切到 MAP 档（像素由深度引擎加载）。
+     */
+    fun openDepthMap(uri: String) {
+        val s = _state.value
+        if (activeSource == null || s.isVideo || s.loading) return
+        val requestMap = ++mapVersion
+        val sourceVersionNow = sourceVersion
+        val photoWidth = currentEyeWidth
+        val photoHeight = currentEyeHeight
+
+        val probe = mediaSources.create()
+        probe.open(uri, videoHint = false) { result ->
+            scheduler.post {
+                if (requestMap != mapVersion || sourceVersionNow != sourceVersion) {
+                    runCatching { probe.close() }
+                    return@post
+                }
+                when (result) {
+                    is MediaOpenResult.Failed -> {
+                        runCatching { probe.close() }
+                        _state.value = _state.value.copy(errorKey = ERR_MAP_ASPECT)
+                    }
+                    is MediaOpenResult.Opened -> {
+                        val mapAspect = result.firstFrame.width.toDouble() /
+                            result.firstFrame.height.coerceAtLeast(1)
+                        val photoAspect = photoWidth.toDouble() / photoHeight.coerceAtLeast(1)
+                        runCatching { probe.close() }
+                        if (abs(1.0 - mapAspect / photoAspect) > MAP_ASPECT_TOLERANCE) {
+                            _state.value = _state.value.copy(errorKey = ERR_MAP_ASPECT)
+                            return@post
+                        }
+                        mapUri = uri
+                        mapDepthCache = null
+                        _state.value = _state.value.copy(depthMode = DepthMode.MAP, errorKey = null)
+                        forceCheckpoint()
+                        requestRecompose()
+                    }
+                }
+            }
+        }
+    }
+
+    fun removeDepthMap() {
+        mapVersion++
+        mapUri = null
+        mapDepthCache = null
+        if (_state.value.depthMode == DepthMode.MAP) {
+            _state.value = _state.value.copy(depthMode = DepthMode.QUICK)
+        }
+        forceCheckpoint()
+        requestRecompose()
+    }
+
+    // ================= 面板 / 窗口 / 无障碍 =================
+
+    fun setPanelOpen(open: Boolean) {
+        _state.value = _state.value.copy(panelOpen = open)
+    }
+
+    fun setSettingsOpen(open: Boolean) {
+        _state.value = _state.value.copy(settingsOpen = open)
+    }
+
+    /** 请求打开 W2 播放窗口（实际 WindowContainer 由 UI/导航层挂载）。 */
+    fun requestOpenPlayer() {
+        _state.value = _state.value.copy(playerWindowOpen = true)
+    }
+
+    fun setGuideDismissed(dismissed: Boolean) {
+        _state.value = _state.value.copy(guideDismissed = dismissed)
+        forceCheckpoint()
+    }
+
+    fun setHighContrast(on: Boolean) {
+        _state.value = _state.value.copy(highContrast = on)
+        forceCheckpoint()
+    }
+
+    fun setReduceMotion(on: Boolean) {
+        _state.value = _state.value.copy(reduceMotion = on)
+        forceCheckpoint()
+    }
+
+    /**
+     * 返回 / Esc 优先级：调整面板开 → 关面板并消费；否则设置子窗；
+     * 都没有 → 返回 false（交给系统退后台，Activity onPause 落检查点）。
+     */
+    fun handleBack(): Boolean {
+        val s = _state.value
+        return when {
+            s.panelOpen -> {
+                _state.value = s.copy(panelOpen = false)
+                true
+            }
+            s.settingsOpen -> {
+                _state.value = s.copy(settingsOpen = false)
+                true
+            }
+            else -> false
+        }
+    }
+
+    // ================= 检查点 =================
+
+    /**
+     * 写检查点。[force]=true（暂停/seek/换源/生命周期）立即写；
+     * 播放循环中的周期调用受 5s 节流。
+     */
+    fun checkpoint(force: Boolean = false) {
+        val s = _state.value
+        val uri = s.uri ?: return
+        val now = clock.elapsedRealtime()
+        if (!force && now - lastCheckpointElapsed < CHECKPOINT_INTERVAL_MS) return
+
+        val entry = OpenResumeEntry(
+            uri = uri,
+            title = s.title,
+            isVideo = s.isVideo,
+            durationMs = s.durationMs,
+            positionMs = s.positionMs.coerceIn(0L, s.durationMs),
+            strength = s.strength,
+            swapped = s.swapped,
+            previewPair = s.previewPair,
+            muted = s.muted,
+            depthMode = s.depthMode.name,
+            mapUri = if (s.depthMode == DepthMode.MAP) mapUri else null,
+            strengthPreset = strengthPreset,
+            highContrast = s.highContrast,
+            reduceMotion = s.reduceMotion,
+            guideDismissed = s.guideDismissed,
+        )
+        checkpoints.save(entry)
+        lastCheckpointElapsed = now
+        _state.value = s.copy(resume = entry)
+    }
+
+    private fun forceCheckpoint() = checkpoint(force = true)
+
+    // ================= 渲染循环 =================
+
+    private fun scheduleRenderLoop() {
+        scheduler.removeCallbacks(renderTick)
+        scheduler.postDelayed(FRAME_INTERVAL_MS, renderTick)
+    }
+
+    private fun currentPosition(): Long {
+        val s = _state.value
+        playbackClock.durationMs = s.durationMs
+        val audioPos = if (audioActive) audio?.positionMs() else null
+        return playbackClock.positionMs(audioPos, audioActive)
+    }
+
+    private fun renderFrame(exact: Boolean) {
+        if (released) return
+        val s = _state.value
+        val source = activeSource ?: return
+        val time = currentPosition()
+        val frame = try {
+            source.renderAt(time, exact)
+        } catch (_: Throwable) {
+            onFrameError(s.depthMode)
+            return
+        } ?: return
+
+        composeAndPublish(frame, time)
+
+        if (s.isVideo) {
+            if (s.durationMs > 0L && time >= s.durationMs) {
+                handleNaturalEnd(time)
+            } else if (s.playing && !exact) {
+                scheduleRenderLoop()
+            }
+        }
+    }
+
+    /** 图片调参后复用缓存源帧重合成，不触碰媒体源。 */
+    private fun requestRecompose() {
+        if (activeSource == null) return
+        val s = _state.value
+        if (!s.isVideo && cachedImagePixels != null) {
+            scheduler.post {
+                cachedImagePixels?.let { composeAndPublish(it, _state.value.positionMs) }
+            }
+        } else {
+            scheduler.post { renderFrame(exact = true) }
+        }
+    }
+
+    private fun composeAndPublish(frame: FramePixels, timeMs: Long) {
+        val s = _state.value
+        val w = frame.width
+        val h = frame.height
+        currentEyeWidth = w
+        currentEyeHeight = h
+
+        val depthFloats = obtainDepth(frame, s)
+        val effective = _state.value
+        val pair = StereoConverter.convert(
+            pixels = frame.pixels,
+            width = w,
+            height = h,
+            strength = effective.strength,
+            swap = effective.swapped,
+            depth = depthFloats,
+        )
+        val epoch = effective.frameEpoch + 1
+        _frames.value = RenderedPair(epoch = epoch, width = w, height = h, pixels = pair)
+
+        recordDelivery(clock.elapsedRealtime())
+        _state.value = _state.value.copy(
+            frameEpoch = epoch,
+            pairWidth = 2 * w,
+            pairHeight = h,
+            positionMs = timeMs.coerceIn(0L, effective.durationMs),
+            preparingModel = false,
+        )
+        if (s.isVideo) checkpoint(force = false)
+    }
+
+    /**
+     * 取得与帧同尺寸的 FloatArray 深度（0 远 1 近）；QUICK 返回 null
+     * （StereoConverter 内建色彩/纹理先验）。MODEL 视频走 120ms 节流 + 单槽复用。
+     */
+    private fun obtainDepth(frame: FramePixels, s: OpenState): FloatArray? {
+        if (s.strength <= 0f) return null
+        return when (s.depthMode) {
+            DepthMode.QUICK -> null
+            DepthMode.MAP -> {
+                val uri = mapUri ?: return null
+                val cached = mapDepthCache?.takeIf { it.first == uri }?.second
+                val ints = cached ?: run {
+                    val engine = depthEngine ?: depthEngines.create().also { depthEngine = it }
+                    val result = try {
+                        engine.depthFor(frame, DepthMode.MAP, uri)
+                    } catch (_: Throwable) {
+                        fallbackToQuick(ERR_MAP_ASPECT)
+                        return null
+                    }
+                    val depth = result.depth ?: run {
+                        fallbackToQuick(ERR_MAP_ASPECT)
+                        return null
+                    }
+                    mapDepthCache = uri to depth
+                    depth
+                }
+                toDepthFloats(ints, frame.width * frame.height)
+            }
+            DepthMode.MODEL -> {
+                val sizeKey = "${frame.width}x${frame.height}"
+                if (s.isVideo) {
+                    if (!throttle.shouldRequest(sizeKey, depthGeneration)) {
+                        return depthCache.get()?.let { toDepthFloats(it, frame.width * frame.height) }
+                    }
+                    val engine = depthEngine ?: depthEngines.create().also { depthEngine = it }
+                    val result = try {
+                        engine.depthFor(frame, DepthMode.MODEL, mapUri)
+                    } catch (_: Throwable) {
+                        fallbackToQuick(ERR_MODEL_UNAVAILABLE)
+                        return null
+                    }
+                    val depth = result.depth ?: run {
+                        fallbackToQuick(ERR_MODEL_UNAVAILABLE)
+                        return null
+                    }
+                    throttle.markRequested(sizeKey, depthGeneration, clock.elapsedRealtime())
+                    depthCache.put(depth)
+                    _state.value = _state.value.copy(
+                        modelBackend = result.backend,
+                        lastInferenceMs = result.elapsedMs,
+                        preparingModel = false,
+                    )
+                    toDepthFloats(depth, frame.width * frame.height)
+                } else {
+                    val cacheKey = "MODEL"
+                    val cached = imageDepthCache?.takeIf { it.first == cacheKey }?.second
+                    val ints = cached ?: run {
+                        val engine = depthEngine ?: depthEngines.create().also { depthEngine = it }
+                        val result = try {
+                            engine.depthFor(frame, DepthMode.MODEL, null)
+                        } catch (_: Throwable) {
+                            fallbackToQuick(ERR_MODEL_UNAVAILABLE)
+                            return null
+                        }
+                        val depth = result.depth ?: run {
+                            fallbackToQuick(ERR_MODEL_UNAVAILABLE)
+                            return null
+                        }
+                        imageDepthCache = cacheKey to depth
+                        depth
+                    }
+                    toDepthFloats(ints, frame.width * frame.height)
+                }
+            }
+        }
+    }
+
+    private fun toDepthFloats(ints: IntArray, size: Int): FloatArray =
+        FloatArray(size) { index ->
+            if (index < ints.size) (ints[index] and 0xFF) / 255f else 0.5f
+        }
+
+    private fun fallbackToQuick(errorKey: String) {
+        throttle.reset()
+        depthCache.clear()
+        _state.value = _state.value.copy(
+            depthMode = DepthMode.QUICK,
+            preparingModel = false,
+            errorKey = errorKey,
+        )
+    }
+
+    private fun recordDelivery(now: Long) {
+        deliveryTimes.addLast(now)
+        while (deliveryTimes.size > FPS_WINDOW) deliveryTimes.removeFirst()
+        val fps = if (deliveryTimes.size >= 2) {
+            val span = deliveryTimes.last() - deliveryTimes.first()
+            if (span > 0L) (deliveryTimes.size - 1) * 1_000f / span else 0f
+        } else {
+            0f
+        }
+        _state.value = _state.value.copy(fps = fps)
+    }
+
+    private fun onFrameError(mode: DepthMode) {
+        val key = if (mode == DepthMode.MODEL) ERR_MODEL_UNAVAILABLE else ERR_MEDIA_UNREADABLE
+        runCatching { audio?.pause() }
+        _state.value = _state.value.copy(playing = false, phase = Phase.ERROR, errorKey = key)
+    }
+
+    // ================= 音频三路径 =================
+
+    private fun openAudio(uri: String, hasAudio: Boolean, muted: Boolean) {
+        if (!hasAudio) return
+        closeAudio()
+        val port = audioPorts.create()
+        audio = port
+        port.onInterrupted = { time -> scheduler.post { handleAudioInterrupted(time) } }
+        port.onEnded = { time -> scheduler.post { handleAudioEnded(time) } }
+        port.setMuted(muted)
+        port.prepare(uri) { available ->
+            scheduler.post {
+                if (audio !== port) return@post
+                if (!available) {
+                    _state.value = _state.value.copy(audioFailed = true, errorKey = ERR_AUDIO_FAILED)
+                    audioActive = false
+                    runCatching { port.release() }
+                    if (audio === port) audio = null
+                    return@post
+                }
+                if (_state.value.playing) ensureAudioStarted(_state.value.positionMs)
+            }
+        }
+    }
+
+    private fun ensureAudioStarted(atMs: Long) {
+        val port = audio ?: return
+        if (_state.value.audioFailed) return
+        val ok = try {
+            port.play(atMs)
+        } catch (_: Throwable) {
+            false
+        }
+        if (ok) {
+            audioActive = true
+        } else {
+            handleAudioInterrupted(atMs)
+        }
+    }
+
+    private fun closeAudio() {
+        audioActive = false
+        val previous = audio
+        audio = null
+        runCatching { previous?.release() }
+    }
+
+    /** 路径①：音频焦点 transient 丢失 / 启动被拒 → 暂停 + interrupted 提示。 */
+    private fun handleAudioInterrupted(time: Long) {
+        val s = _state.value
+        audioActive = false
+        runCatching { audio?.pause() }
+        val at = time.coerceIn(0L, s.durationMs)
+        playbackClock.reset(at, clock.elapsedRealtime())
+        _state.value = s.copy(
+            playing = false,
+            phase = Phase.PAUSED,
+            positionMs = at,
+            audioInterrupted = true,
+            errorKey = ERR_AUDIO_INTERRUPTED,
+        )
+        forceCheckpoint()
+        scheduler.post { renderFrame(exact = true) }
+    }
+
+    /** 路径③：自然结束 → ENDED 停在末帧；再按播放归零重播。 */
+    private fun handleAudioEnded(time: Long) {
+        val s = _state.value
+        audioActive = false
+        val end = maxOf(s.positionMs, time).coerceIn(0L, s.durationMs)
+        val at = if (s.durationMs - end <= END_TOLERANCE_MS) s.durationMs else end
+        playbackClock.reset(at, clock.elapsedRealtime())
+        _state.value = s.copy(playing = false, phase = Phase.ENDED, positionMs = at)
+    }
+
+    /** 渲染循环按媒体时钟检测到结尾（纯时钟路径或音频回调缺失时的兜底）。 */
+    private fun handleNaturalEnd(time: Long) {
+        val s = _state.value
+        if (s.phase == Phase.ENDED) return
+        audioActive = false
+        runCatching { audio?.pause() }
+        val at = s.durationMs.coerceAtLeast(0L)
+        playbackClock.reset(at, clock.elapsedRealtime())
+        _state.value = s.copy(playing = false, phase = Phase.ENDED, positionMs = at.coerceAtLeast(time))
+        forceCheckpoint()
+    }
+
+    companion object {
+        const val ERR_MEDIA_UNREADABLE = "media_unreadable"
+        const val ERR_FRAME_LIMIT = "frame_limit"
+        const val ERR_URI_EXPIRED = "uri_expired"
+        const val ERR_MODEL_UNAVAILABLE = "model_unavailable"
+        const val ERR_MAP_ASPECT = "map_aspect"
+        const val ERR_AUDIO_FAILED = "audio_failed"
+        const val ERR_AUDIO_INTERRUPTED = "audio_interrupted"
+
+        private const val FRAME_INTERVAL_MS = 42L
+        private const val CHECKPOINT_INTERVAL_MS = 5_000L
+        private const val FPS_WINDOW = 30
+        private const val MAP_ASPECT_TOLERANCE = 0.02
+        private const val END_TOLERANCE_MS = 120L
+    }
 }
