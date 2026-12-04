@@ -8,10 +8,10 @@
 
 > 本文件是 OpenStereo v0.1 的隐私政策，结构对齐建造规格 SPEC §8.3。
 > 商店 / Vibe Lab 提交表单中的「隐私政策 URL」「联系邮箱」「数据收集声明」
-> 与本文件口径一致：本应用零权限、无网络、无账号 / 分析 / 广告，不收集任何个人数据。
+> 与本文件口径一致：本应用无需运行时权限、无网络、无账号 / 分析 / 广告，不收集任何个人数据。
 >
 > This is the privacy policy for OpenStereo v0.1. The store/Vibe Lab privacy
-> questionnaire uses the same statements: the app requests zero permissions, has
+> questionnaire uses the same statements: the app requests no runtime permissions, has
 > no network access, no account, analytics or ads, and collects no personal data.
 
 ---
@@ -25,7 +25,7 @@ OpenStereo 是一款**完全离线、免费、开源（MIT）**的 PICO 头显�
 - **没有账号、没有登录、没有手机号或邮箱注册**。
 - **不声明 `INTERNET` 权限**，`AndroidManifest.xml` 不包含任何 `<uses-permission>`；
   合并后的 Release Manifest 同样没有 `android.permission.INTERNET`，应用在系统层面
-  无法访问网络。模型权重仅在**构建机**上由 `tools/prepare_model.py` 从固定 URL
+  无法访问网络。模型权重仅在**构建机**上由构建脚本从固定 URL
   （固定 revision 与 SHA-256）拉取并校验，运行期不发起任何网络请求。
 - **不包含统计 SDK、广告 SDK、崩溃上报或数据分析组件**；源码中没有 HTTP 客户端、
   Socket 或 WebView 网络加载路径。
@@ -51,11 +51,7 @@ OpenStereo 是一款**完全离线、免费、开源（MIT）**的 PICO 头显�
 
 ### 3. 本地保存的数据
 
-- 按文件记忆的播放位置、立体强度、强度预设、眼序、左右对照、静音、深度模式、
-  深度图 URI、高对比与减少动效开关、引导已读状态，只写入应用私有
-  `SharedPreferences` 文件 **`openstereo_settings`（`MODE_PRIVATE`）**，
-  条目以 `entry_` 前缀存储并由 `ResumeEntryCodec` 编解码；不写入外部存储。
-  高频播放位置写入做 5 秒节流，关键动作立即落盘。
+- 最近播放位置、静音及界面偏好存入应用私有的 `openstereo_settings`。每个片源另存转换开关、布局、强度、眼序、零视差平面、平滑开关、深度模式与所选深度图引用。只有可再次访问的文件才写入配置。一次性分享只在当前会话内使用。配置键使用本地 URI 的 SHA-256，不向外部服务发送。推理使用的画面、深度与计时只驻留内存。
 - 对通过 SAF 打开的文档，应用可能持有系统授予的**持久化只读 URI 授权**，
   用于「继续上次」恢复；读取前会检查授权是否仍有效，失效时引导你重新选择。
   你可以在系统设置中清除应用数据或卸载应用来撤销全部授权。
@@ -67,8 +63,8 @@ OpenStereo 是一款**完全离线、免费、开源（MIT）**的 PICO 头显�
 - **PICO Spatial SDK 6.3.4**（`com.pico.spatial:*`，BOM `6.3.4`）为 PICO
   开发者协议下的专有平台库，经 Maven 构建期解析，不在本仓再分发二进制；
   它是空间窗口与分眼显示的平台基础能力，不通过 OpenStereo 发送你的媒体或个人数据。
-- **Google LiteRT 1.4.2**（Apache-2.0）提供端侧 MiDaS 深度推理运行时；
-  模型为开源 MiDaS v2.1 Small（MIT，Intel ISL 2019；EfficientNet-Lite3 骨干
+- **Google LiteRT 1.4.2**（Apache-2.0）提供端侧深度推理运行时。优先运行 ZipDepth Base（Fabio Tosi，MIT），随后可使用 MiDaS。
+  后备模型为开源 MiDaS v2.1 Small（MIT，Intel ISL 2019；EfficientNet-Lite3 骨干
   Apache-2.0；litert-community 转换 MIT）。推理全程在本机进行，权重不入库、
   缺失时自动回退到零模型确定性快速估深。
 - AndroidX / Kotlin / JUnit / Roborazzi 等为平台与基础 / 测试库，
@@ -136,13 +132,7 @@ player for PICO headsets:
 
 ### 3. Data stored on this device
 
-- Per-file memory — playback position, stereo strength, strength preset, eye
-  order, side-by-side comparison, mute, depth mode, depth-map URI,
-  high-contrast and reduce-motion switches, onboarding-read flag — is written
-  only to the app-private `SharedPreferences` file **`openstereo_settings`
-  (`MODE_PRIVATE`)**, stored with the `entry_` prefix and encoded by
-  `ResumeEntryCodec`. Nothing is written to external storage. High-frequency
-  position writes are throttled to 5 s with immediate flushes on key actions.
+- The latest playback checkpoint, mute and interface preferences stay in app-private `openstereo_settings`. Per-file settings include conversion consent, layout, strength, eye order, convergence, stabilization, depth mode and the selected map reference. Only a file that can be opened again gets a saved profile. A one-time share plays for the current session. A local URI hash identifies each profile. Frames, inferred depth and timings stay in memory.
 - For documents opened through SAF, the app may hold a system-granted
   **persistent read-only URI grant** used by "Resume last"; the grant is
   checked before use and an expired grant prompts you to re-pick the file.
@@ -158,8 +148,8 @@ player for PICO headsets:
   build time from Maven and not redistributed as binaries in this repository.
   It provides spatial windows and per-eye display; OpenStereo does not send your
   media or personal data through it.
-- **Google LiteRT 1.4.2** (Apache-2.0) runs the on-device MiDaS depth model.
-  The model is open-source MiDaS v2.1 Small (MIT, Intel ISL 2019; EfficientNet-
+- **Google LiteRT 1.4.2** (Apache-2.0) runs the on-device ZipDepth Base model (Fabio Tosi, MIT) and its MiDaS fallback.
+  The fallback model is open-source MiDaS v2.1 Small (MIT, Intel ISL 2019; EfficientNet-
   Lite3 backbone Apache-2.0; litert-community conversion MIT). Inference is
   fully on-device; weights are not committed and a missing model automatically
   falls back to the deterministic zero-model quick depth engine.

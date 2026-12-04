@@ -231,8 +231,8 @@ private fun PlayerTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(OpenTokens.Space8),
             ) {
-                OpenBadge(text = depthModeLabel(state.depthMode, copy), icon = OpenIcons.DepthLayers)
-                state.modelBackend?.takeIf { it.isNotBlank() }?.let { backend ->
+                OpenBadge(text = if (state.converting) depthModeLabel(state.depthMode, copy) else state.sourceLayout.label(copy), icon = OpenIcons.DepthLayers)
+                state.modelBackend?.takeIf { state.converting && it.isNotBlank() }?.let { backend ->
                     OpenBadge(text = copy.backendLabel(backend))
                 }
                 if (state.fps > 0.5f) {
@@ -307,9 +307,10 @@ private fun PlayerStage(
                 frame = frame,
                 modifier = Modifier.fillMaxSize(),
                 previewPair = state.previewPair,
+                eyeAspectScale = state.sourceLayout.eyeAspectScale,
             )
 
-            val showLoading = state.loading || state.preparingModel || frame == null
+            val showLoading = state.loading || frame == null || (state.preparingModel && !state.isVideo)
             // 加载 / 模型准备层淡入时长跟随「减少动效」设置（开启时 0ms 即时呈现）。
             androidx.compose.animation.AnimatedVisibility(
                 visible = showLoading,

@@ -77,7 +77,7 @@ CI 的 python-gates 作业只运行门禁与规格检查，不重新合成图片
 
 `tools/make_store_assets.py` 顶部的 `CAPTIONS` 是中英双语字典，
 措辞与 `app/src/main/.../i18n/OpenStrings.kt` 键表一致，只陈述代码已实现
-的事实：普通 2D、相对深度、MiDaS Small 轻量、MODEL 帧率依设备、
+的事实：ZipDepth 离线估深、普通片默认原画、SBS/TB 拆眼、视频时域平滑、
 无网络权限、MIT 开源；不使用「最强 / 媲美 / 颠覆」等夸大或比较表述，
 也不出现任何对标产品名或第三方影视/游戏 IP 词
 （由 `scripts/check-ip-gate.sh` 扫描 `store/` 等发布面）。
@@ -98,3 +98,6 @@ CI 的 python-gates 作业只运行门禁与规格检查，不重新合成图片
 图中出现的 PICO / MiDaS / LiteRT 等名称归各自权利人所有，
 仅用于说明兼容性与组件归属，详见 `THIRD_PARTY_NOTICES.md`
 与 `ASSET_CREDITS.md`。
+
+
+AI 预览的详情图 2 使用 `real-w2-ai-video-zh.png`，由真实 Adjust 面板的 Compose 截图测试生成。图中展示视频转换、零视差平面和防闪烁开关。生成时优先使用 `tools/fonts/NotoSansSC-VF.ttf`（本地可选，OFL-1.1）。[素材来源](../ASSET_CREDITS.md)

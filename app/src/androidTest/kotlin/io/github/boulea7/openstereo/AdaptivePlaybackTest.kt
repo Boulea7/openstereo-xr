@@ -137,7 +137,8 @@ class AdaptivePlaybackTest {
         assertTrue("Expected at least 35 source images over the playback run", hashes.size >= 35)
         assertTrue("Playback position moved backwards", sourceTimes.zipWithNext().all { (a, b) -> b >= a })
         assertTrue("Sample did not advance far enough", sourceTimes.last() >= 2500)
-        assertTrue("Unexpected initial adaptive video width", firstWidth in 1..384)
+        assertTrue("First publication may be the exact opener or a streaming frame", firstWidth in 1..480)
+        assertTrue("Expected adaptive frames after the opener", widths.keys.any { it in 1..384 })
         assertEquals("Pause should restore native video dimensions", 270, pausedFrame?.height)
         assertEquals("Pause should preserve the selected time", sourceAtPause, paused?.sourceMs)
     }

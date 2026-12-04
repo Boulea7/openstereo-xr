@@ -9,6 +9,7 @@ import io.github.boulea7.openstereo.app.ports.FrameScheduler
 import io.github.boulea7.openstereo.app.ports.MediaFrameSource
 import io.github.boulea7.openstereo.app.ports.MediaOpenResult
 import io.github.boulea7.openstereo.app.ports.MediaSourceFactory
+import io.github.boulea7.openstereo.core.InferenceWindow
 import io.github.boulea7.openstereo.core.DepthThrottlePolicy
 import io.github.boulea7.openstereo.core.LatestDepthCache
 import io.github.boulea7.openstereo.core.PlaybackClock
@@ -18,7 +19,15 @@ import io.github.boulea7.openstereo.data.DepthModeKeys
 import io.github.boulea7.openstereo.data.OpenResumeEntry
 import io.github.boulea7.openstereo.i18n.OpenCopy
 import io.github.boulea7.openstereo.i18n.OpenI18n
+import io.github.boulea7.openstereo.depth.DepthWorker
+import io.github.boulea7.openstereo.app.ports.DepthResult
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicLong
+import io.github.boulea7.openstereo.depth.TemporalDepth
+import io.github.boulea7.openstereo.stereo.SourceLayout
 import io.github.boulea7.openstereo.stereo.StereoConverter
+import io.github.boulea7.openstereo.stereo.separationFraction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,19 +53,22 @@ class OpenStereoController(
     private val clock: Clock,
     private val checkpoints: CheckpointStore,
     private val mediaSources: MediaSourceFactory,
-    private val depthEngines: DepthEngineFactory,
+    depthEngines: DepthEngineFactory,
     private val audioPorts: AudioPortFactory,
     val i18n: OpenI18n = OpenI18n(),
     private val sampleUriBuilder: (SampleKind) -> String = { kind ->
         "android.resource://io.github.boulea7.openstereo/raw/${kind.rawName}"
     },
+    depthExecutor: ExecutorService? = null,
 ) {
     /** 当前双语文案表（语言跟随 [OpenI18n] 的系统/覆盖设置）。 */
     val copy: OpenCopy get() = i18n.copy
 
     private val playbackClock = PlaybackClock(clock::elapsedRealtime)
     private val throttle = DepthThrottlePolicy(clock::elapsedRealtime)
-    private val depthCache = LatestDepthCache<IntArray>()
+    private val depthCache = LatestDepthCache<FloatArray>()
+    private val temporalDepth = TemporalDepth()
+    private val inferenceWindow = InferenceWindow()
 
     private val _state = MutableStateFlow(OpenState())
     val state: StateFlow<OpenState> = _state.asStateFlow()
@@ -68,16 +80,20 @@ class OpenStereoController(
     // ---- 代际与工作状态 ----
     @Volatile private var sourceVersion = 0
     @Volatile private var mapVersion = 0
-    private var depthGeneration = 0L
+    private val depthGeneration = AtomicLong()
+    private var renderedGeneration = -1L
+    private data class DepthRequest(val generation: Long, val result: Future<DepthResult>)
+    private var pendingDepth: DepthRequest? = null
     private var lastCheckpointElapsed = 0L
     private var strengthPreset: String? = null
     /** 「对比原图」临时保存的原强度；非 null 表示当前处于对比（强度临时 0）。 */
     private var comparisonStrength: Float? = null
 
     private var activeSource: MediaFrameSource? = null
-    private var depthEngine: io.github.boulea7.openstereo.app.ports.DepthEnginePort? = null
+    private val depthWorker = DepthWorker(depthEngines, depthExecutor)
     private var audio: io.github.boulea7.openstereo.app.ports.AudioPort? = null
     private var audioActive = false
+    private var resumePlaybackVersion: Int? = null
 
     private var mapUri: String? = null
     /** 当前源单眼帧尺寸（深度图宽高比校验用）。 */
@@ -85,7 +101,7 @@ class OpenStereoController(
     private var currentEyeHeight = 0
     /** 图片源首帧像素缓存：调强度/眼序只重合成，不重新解码。 */
     private var cachedImagePixels: FramePixels? = null
-    private var imageDepthCache: Pair<String, IntArray>? = null
+    private var imageDepthCache: FloatArray? = null
     private var mapDepthCache: Pair<String, IntArray>? = null
 
     private val deliveryTimes = ArrayDeque<Long>()
@@ -112,8 +128,12 @@ class OpenStereoController(
     fun resume() {
         if (released) return
         val s = _state.value
-        if (s.playing && activeSource != null) {
-            ensureAudioStarted(currentPosition())
+        val resumeInterruptedPlayback = resumePlaybackVersion == sourceVersion
+        resumePlaybackVersion = null
+        if (resumeInterruptedPlayback && s.phase == Phase.PAUSED) {
+            togglePlay()
+        } else if (s.playing && activeSource != null) {
+            if (!audioActive) ensureAudioStarted(currentPosition())
             scheduler.removeCallbacks(renderTick)
             scheduler.post(renderTick)
         }
@@ -124,6 +144,8 @@ class OpenStereoController(
         if (released) return
         val s = _state.value
         if (s.isVideo && s.playing) {
+            resumePlaybackVersion = sourceVersion
+            resetVideoDepth()
             // 先取时钟位置并落状态，再写强制检查点，保证书签位置与冻结帧一致。
             val pos = currentPosition()
             playbackClock.reset(pos, clock.elapsedRealtime())
@@ -152,8 +174,7 @@ class OpenStereoController(
         runCatching { audio?.release() }
         audio = null
         audioActive = false
-        runCatching { depthEngine?.close() }
-        depthEngine = null
+        depthWorker.close()
         runCatching { activeSource?.close() }
         activeSource = null
         cachedImagePixels = null
@@ -195,7 +216,7 @@ class OpenStereoController(
         val source = mediaSources.create()
         source.open(uri, videoHint) { result ->
             scheduler.post {
-                if (version != sourceVersion) {
+                if (released || version != sourceVersion) {
                     runCatching { source.close() }
                     return@post
                 }
@@ -265,12 +286,12 @@ class OpenStereoController(
         activeSource?.close()
         activeSource = source
 
-        depthGeneration++
-        throttle.reset()
-        depthCache.clear()
+        resetVideoDepth()
         imageDepthCache = null
         mapDepthCache = null
-        mapUri = saved?.mapUri
+        val profile = saved ?: checkpoints.loadProfile(uri)
+        mapUri = profile?.mapUri?.takeUnless { opened.isVideo }
+        comparisonStrength = null
         cachedImagePixels = if (!opened.isVideo) opened.firstFrame else null
         currentEyeWidth = opened.firstFrame.width
         currentEyeHeight = opened.firstFrame.height
@@ -282,8 +303,8 @@ class OpenStereoController(
 
         val current = _state.value
         val restored = saved != null
-        val restoredStrength = saved?.strength?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
-        strengthPreset = saved?.strengthPreset
+        val restoredStrength = profile?.strength?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+        strengthPreset = profile?.strengthPreset
 
         _state.value = OpenState(
             phase = if (opened.isVideo && !restored) Phase.PLAYING else Phase.READY,
@@ -294,12 +315,17 @@ class OpenStereoController(
             positionMs = startPosition,
             playing = opened.isVideo && !restored,
             muted = saved?.muted ?: current.muted,
-            strength = restoredStrength ?: current.strength,
-            swapped = saved?.swapped ?: current.swapped,
+            strength = restoredStrength ?: OpenResumeEntry.DEFAULT_STRENGTH,
+            swapped = profile?.swapped ?: false,
             previewPair = saved?.previewPair ?: current.previewPair,
-            depthMode = when (saved?.depthMode) {
-                DepthModeKeys.MODEL -> DepthMode.MODEL
-                DepthModeKeys.MAP -> if (saved.mapUri != null) DepthMode.MAP else DepthMode.QUICK
+            conversionEnabled = profile?.conversionEnabled ?: false,
+            convergence = profile?.convergence ?: 0.5f,
+            temporalSmooth = profile?.temporalSmooth ?: true,
+            detectedLayout = SourceLayout.detect(opened.title, opened.layoutHint),
+            layoutOverride = profile?.layoutOverride,
+            depthMode = when (profile?.depthMode) {
+                null, DepthModeKeys.MODEL -> DepthMode.MODEL
+                DepthModeKeys.MAP -> if (mapUri != null) DepthMode.MAP else DepthMode.QUICK
                 else -> DepthMode.QUICK
             },
             hasAudioTrack = opened.hasAudioTrack,
@@ -343,20 +369,27 @@ class OpenStereoController(
     fun togglePlay() {
         val s = _state.value
         if (activeSource == null || !s.isVideo) return
+        resumePlaybackVersion = null
 
         if (s.playing) {
+            val pos = currentPosition()
             audioActive = false
             audio?.pause()
             scheduler.removeCallbacks(renderTick)
-            val pos = currentPosition()
             playbackClock.reset(pos, clock.elapsedRealtime())
             _state.value = s.copy(playing = false, phase = Phase.PAUSED, positionMs = pos)
+            resetVideoDepth()
             forceCheckpoint()
+            val version = sourceVersion
+            scheduler.post {
+                if (version == sourceVersion && !_state.value.playing) renderFrame(exact = true)
+            }
             return
         }
 
         // ENDED 重播或位置在结尾：归零。
         val from = if (s.phase == Phase.ENDED || s.positionMs >= s.durationMs) 0L else s.positionMs
+        if (from == 0L) resetVideoDepth()
         playbackClock.reset(from, clock.elapsedRealtime())
         audio?.seekTo(from)
         _state.value = s.copy(
@@ -381,9 +414,7 @@ class OpenStereoController(
         audio?.pause()
         audio?.seekTo(target)
         playbackClock.reset(target, clock.elapsedRealtime())
-        depthGeneration++
-        throttle.reset()
-        depthCache.clear()
+        resetVideoDepth()
         scheduler.removeCallbacks(renderTick)
 
         _state.value = s.copy(
@@ -465,21 +496,81 @@ class OpenStereoController(
         forceCheckpoint()
     }
 
+    private fun resetVideoDepth() {
+        depthGeneration.incrementAndGet()
+    }
+
+    private fun clearFrameHistory() {
+        throttle.reset()
+        depthCache.clear()
+        temporalDepth.reset()
+        inferenceWindow.clear()
+    }
+
+    fun setConversionEnabled(enabled: Boolean) = editCurrentMedia {
+        val s = _state.value
+        if (s.sourceLayout != SourceLayout.MONO || s.conversionEnabled == enabled) return@editCurrentMedia
+        _state.value = s.copy(
+            conversionEnabled = enabled,
+            preparingModel = false, modelBackend = null, lastInferenceMs = null, errorKey = null,
+        )
+        imageDepthCache = null
+        resetVideoDepth()
+        forceCheckpoint()
+        requestRecompose()
+    }
+
+    fun setLayoutOverride(layout: SourceLayout?) = editCurrentMedia {
+        val s = _state.value
+        if (layout == SourceLayout.MONO && s.detectedLayout != SourceLayout.MONO) return@editCurrentMedia
+        imageDepthCache = null
+        _state.value = s.copy(layoutOverride = layout, modelBackend = null, lastInferenceMs = null, errorKey = null)
+        resetVideoDepth()
+        forceCheckpoint()
+        requestRecompose()
+    }
+
+    fun setConvergence(value: Float) = editCurrentMedia {
+        if (!value.isFinite() || !_state.value.converting) return@editCurrentMedia
+        _state.value = _state.value.copy(convergence = value.coerceIn(0f, 1f))
+        checkpoint(force = false)
+        requestRecompose()
+    }
+
+    fun commitConvergence() = editCurrentMedia { forceCheckpoint() }
+
+    fun setTemporalSmooth(enabled: Boolean) = editCurrentMedia {
+        _state.value = _state.value.copy(temporalSmooth = enabled)
+        resetVideoDepth()
+        forceCheckpoint()
+        requestRecompose()
+    }
+
+    private fun editCurrentMedia(action: () -> Unit) {
+        val version = sourceVersion
+        scheduler.post {
+            if (!released && version == sourceVersion && activeSource != null && !_state.value.loading) action()
+        }
+    }
+
     fun setDepthMode(mode: DepthMode) {
         val s = _state.value
-        if (mode == DepthMode.MAP && mapUri == null) return
-        if (mode == s.depthMode) {
+        if (s.sourceLayout != SourceLayout.MONO || (mode == DepthMode.MAP && mapUri == null)) return
+        if (mode == s.depthMode && s.conversionEnabled) {
             requestRecompose()
             return
         }
+        imageDepthCache = null
         _state.value = s.copy(
+            conversionEnabled = true,
+            standardSeparation = 0.0055f,
+            modelBackend = null,
+            lastInferenceMs = null,
             depthMode = mode,
             preparingModel = mode == DepthMode.MODEL && s.strength > 0f,
             errorKey = null,
         )
-        depthGeneration++
-        throttle.reset()
-        depthCache.clear()
+        resetVideoDepth()
         forceCheckpoint()
         requestRecompose()
     }
@@ -490,7 +581,7 @@ class OpenStereoController(
      */
     fun openDepthMap(uri: String) {
         val s = _state.value
-        if (activeSource == null || s.isVideo || s.loading) return
+        if (activeSource == null || s.isVideo || s.loading || s.sourceLayout != SourceLayout.MONO) return
         val requestMap = ++mapVersion
         val sourceVersionNow = sourceVersion
         val photoWidth = currentEyeWidth
@@ -499,7 +590,7 @@ class OpenStereoController(
         val probe = mediaSources.create()
         probe.open(uri, videoHint = false) { result ->
             scheduler.post {
-                if (requestMap != mapVersion || sourceVersionNow != sourceVersion) {
+                if (requestMap != mapVersion || sourceVersionNow != sourceVersion || _state.value.sourceLayout != SourceLayout.MONO) {
                     runCatching { probe.close() }
                     return@post
                 }
@@ -519,7 +610,7 @@ class OpenStereoController(
                         }
                         mapUri = uri
                         mapDepthCache = null
-                        _state.value = _state.value.copy(depthMode = DepthMode.MAP, errorKey = null)
+                        _state.value = _state.value.copy(depthMode = DepthMode.MAP, conversionEnabled = true, errorKey = null)
                         forceCheckpoint()
                         requestRecompose()
                     }
@@ -604,6 +695,8 @@ class OpenStereoController(
         val uri = s.uri ?: return
         val now = clock.elapsedRealtime()
         if (!force && now - lastCheckpointElapsed < CHECKPOINT_INTERVAL_MS) return
+        // A one-time share is playable for this session, but cannot be reopened as a bookmark.
+        if (!checkpoints.isUriAccessible(uri)) return
 
         val entry = OpenResumeEntry(
             uri = uri,
@@ -611,7 +704,11 @@ class OpenStereoController(
             isVideo = s.isVideo,
             durationMs = s.durationMs,
             positionMs = s.positionMs.coerceIn(0L, s.durationMs),
-            strength = s.strength,
+            strength = comparisonStrength ?: s.strength,
+            conversionEnabled = s.conversionEnabled,
+            convergence = s.convergence,
+            temporalSmooth = s.temporalSmooth,
+            layoutOverride = s.layoutOverride,
             swapped = s.swapped,
             previewPair = s.previewPair,
             muted = s.muted,
@@ -647,7 +744,7 @@ class OpenStereoController(
         if (released) return
         val s = _state.value
         val source = activeSource ?: return
-        val time = currentPosition()
+        val time = if (s.isVideo && !s.playing) s.positionMs else currentPosition()
         val frame = try {
             source.renderAt(time, exact)
         } catch (_: Throwable) {
@@ -686,26 +783,40 @@ class OpenStereoController(
         currentEyeWidth = w
         currentEyeHeight = h
 
-        val depthFloats = obtainDepth(frame, s)
+        val generation = depthGeneration.get()
+        if (generation != renderedGeneration) {
+            clearFrameHistory()
+            renderedGeneration = generation
+        }
+        var warpMs = 0L
+        val pair = if (s.converting && s.strength > 0f) {
+            val depth = obtainDepth(frame, s)
+            if (depth == null && _state.value.depthMode == DepthMode.MODEL) {
+                // During warm-up and after a cut, show the source until this scene has a depth map.
+                SourceLayout.MONO.unpack(frame, false)
+            } else {
+                val calibrated = separationFraction(s.strength, _state.value.standardSeparation) / 0.02f
+                val start = clock.elapsedRealtime()
+                FramePixels(w * 2, h, StereoConverter.convert(
+                    frame.pixels, w, h, calibrated, s.swapped, depth, s.convergence,
+                )).also { warpMs = clock.elapsedRealtime() - start }
+            }
+        } else {
+            s.sourceLayout.unpack(frame, s.swapped)
+        }
         val effective = _state.value
-        val pair = StereoConverter.convert(
-            pixels = frame.pixels,
-            width = w,
-            height = h,
-            strength = effective.strength,
-            swap = effective.swapped,
-            depth = depthFloats,
-        )
         val epoch = effective.frameEpoch + 1
-        _frames.value = RenderedPair(epoch = epoch, width = w, height = h, pixels = pair)
+        _frames.value = RenderedPair(epoch, pair.width / 2, pair.height, pair.pixels)
 
         recordDelivery(clock.elapsedRealtime())
         _state.value = _state.value.copy(
             frameEpoch = epoch,
-            pairWidth = 2 * w,
-            pairHeight = h,
+            warpMs = warpMs,
+            pairWidth = pair.width,
+            pairHeight = pair.height,
             positionMs = timeMs.coerceIn(0L, effective.durationMs),
-            preparingModel = false,
+            preparingModel = _state.value.converting && _state.value.depthMode == DepthMode.MODEL &&
+                _state.value.strength > 0f && _state.value.modelBackend == null,
         )
         if (s.isVideo) checkpoint(force = false)
     }
@@ -722,14 +833,13 @@ class OpenStereoController(
                 val uri = mapUri ?: return null
                 val cached = mapDepthCache?.takeIf { it.first == uri }?.second
                 val ints = cached ?: run {
-                    val engine = depthEngine ?: depthEngines.create().also { depthEngine = it }
                     val result = try {
-                        engine.depthFor(frame, DepthMode.MAP, uri)
+                        depthWorker.submit(frame, DepthMode.MAP, uri).get()
                     } catch (_: Throwable) {
                         fallbackToQuick(ERR_MAP_ASPECT)
                         return null
                     }
-                    val depth = result.depth ?: run {
+                    val depth = result.depth?.takeIf { result.fallbackKey == null } ?: run {
                         fallbackToQuick(ERR_MAP_ASPECT)
                         return null
                     }
@@ -738,53 +848,74 @@ class OpenStereoController(
                 }
                 toDepthFloats(ints, frame.width * frame.height)
             }
-            DepthMode.MODEL -> {
-                val sizeKey = "${frame.width}x${frame.height}"
-                if (s.isVideo) {
-                    if (!throttle.shouldRequest(sizeKey, depthGeneration)) {
-                        return depthCache.get()?.let { toDepthFloats(it, frame.width * frame.height) }
-                    }
-                    val engine = depthEngine ?: depthEngines.create().also { depthEngine = it }
-                    val result = try {
-                        engine.depthFor(frame, DepthMode.MODEL, mapUri)
-                    } catch (_: Throwable) {
-                        fallbackToQuick(ERR_MODEL_UNAVAILABLE)
-                        return null
-                    }
-                    val depth = result.depth ?: run {
-                        fallbackToQuick(ERR_MODEL_UNAVAILABLE)
-                        return null
-                    }
-                    throttle.markRequested(sizeKey, depthGeneration, clock.elapsedRealtime())
-                    depthCache.put(depth)
-                    _state.value = _state.value.copy(
-                        modelBackend = result.backend,
-                        lastInferenceMs = result.elapsedMs,
-                        preparingModel = false,
-                    )
-                    toDepthFloats(depth, frame.width * frame.height)
-                } else {
-                    val cacheKey = "MODEL"
-                    val cached = imageDepthCache?.takeIf { it.first == cacheKey }?.second
-                    val ints = cached ?: run {
-                        val engine = depthEngine ?: depthEngines.create().also { depthEngine = it }
-                        val result = try {
-                            engine.depthFor(frame, DepthMode.MODEL, null)
-                        } catch (_: Throwable) {
-                            fallbackToQuick(ERR_MODEL_UNAVAILABLE)
-                            return null
-                        }
-                        val depth = result.depth ?: run {
-                            fallbackToQuick(ERR_MODEL_UNAVAILABLE)
-                            return null
-                        }
-                        imageDepthCache = cacheKey to depth
-                        depth
-                    }
-                    toDepthFloats(ints, frame.width * frame.height)
-                }
+            DepthMode.MODEL -> modelDepth(frame, s)
+        }
+    }
+
+    private fun modelDepth(frame: FramePixels, s: OpenState): FloatArray? {
+        if (!s.isVideo) {
+            imageDepthCache?.let { return it }
+            val result = depthWorker.submit(frame, DepthMode.MODEL)
+            return acceptModel(result, frame, smooth = false)?.also { imageDepthCache = it }
+        }
+
+        val sizeKey = "${frame.width}x${frame.height}"
+        if (temporalDepth.beginsScene(frame)) {
+            renderedGeneration = depthGeneration.incrementAndGet()
+            depthCache.clear()
+            throttle.reset()
+        }
+        val generation = renderedGeneration
+        val wait = !s.playing
+        val pending = pendingDepth
+        if (pending != null) {
+            if (!pending.result.isDone && !wait) return depthCache.get()
+            pendingDepth = null
+            if (pending.generation == generation) {
+                val depth = acceptModel(pending.result, frame, s.temporalSmooth) ?: return null
+                depthCache.put(depth)
+            } else if (wait) {
+                // A paused seek needs an exact map. Drain the obsolete job before submitting its replacement.
+                runCatching { pending.result.get() }
             }
         }
+        if (throttle.shouldRequest(sizeKey, generation)) {
+            throttle.markRequested(sizeKey, generation)
+            val result = depthWorker.submit(frame, DepthMode.MODEL)
+            if (wait || result.isDone) {
+                val depth = acceptModel(result, frame, s.temporalSmooth) ?: return null
+                depthCache.put(depth)
+            } else {
+                pendingDepth = DepthRequest(generation, result)
+            }
+        }
+        return depthCache.get()
+    }
+
+    private fun acceptModel(result: Future<DepthResult>, frame: FramePixels, smooth: Boolean): FloatArray? {
+        val measured = try {
+            result.get()
+        } catch (_: java.util.concurrent.ExecutionException) {
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        }
+        val ints = measured?.depth
+        if (ints == null || ints.size != frame.pixels.size || measured.fallbackKey != null) {
+            fallbackToQuick(ERR_MODEL_UNAVAILABLE)
+            return null
+        }
+        val depth = toDepthFloats(ints, ints.size)
+        val stats = inferenceWindow.add(clock.elapsedRealtime(), measured.elapsedMs)
+        _state.value = _state.value.copy(
+            inferenceP50Ms = stats.p50Ms, inferenceP95Ms = stats.p95Ms, depthFps = stats.depthFps,
+            standardSeparation = measured.standardSeparation,
+            modelBackend = measured.backend,
+            lastInferenceMs = measured.elapsedMs,
+            preparingModel = false,
+        )
+        return if (smooth) temporalDepth.smooth(depth) else depth
     }
 
     private fun toDepthFloats(ints: IntArray, size: Int): FloatArray =
@@ -793,9 +924,12 @@ class OpenStereoController(
         }
 
     private fun fallbackToQuick(errorKey: String) {
-        throttle.reset()
-        depthCache.clear()
+        resetVideoDepth()
+        imageDepthCache = null
         _state.value = _state.value.copy(
+            standardSeparation = 0.0055f,
+            modelBackend = null,
+            lastInferenceMs = null,
             depthMode = DepthMode.QUICK,
             preparingModel = false,
             errorKey = errorKey,

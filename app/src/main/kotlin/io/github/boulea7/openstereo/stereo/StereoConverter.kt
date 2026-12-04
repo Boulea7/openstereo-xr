@@ -1,4 +1,4 @@
-// OPENSTEREO-VENDOR: from pico-space-pro-kit examples/stereo-viewer @ 9e9a46cba8776debb04727265efb6d02314850a3 (MIT, Copyright (c) 2026 Boulea7); package relocated; logic unchanged.
+// OPENSTEREO-VENDOR: from pico-space-pro-kit examples/stereo-viewer @ 9e9a46cba8776debb04727265efb6d02314850a3 (MIT, Copyright (c) 2026 Boulea7); adapted with an independent zero-parallax plane.
 package io.github.boulea7.openstereo.stereo
 
 import kotlin.math.abs
@@ -13,12 +13,14 @@ object StereoConverter {
         strength: Float,
         swap: Boolean,
         depth: FloatArray? = null,
+        convergence: Float = 0f,
     ): IntArray {
         require(width > 0 && height > 0)
         require(width.toLong() * height == pixels.size.toLong() && pixels.size <= Int.MAX_VALUE / 2)
         require(depth == null || depth.size == pixels.size) { "Depth map and image dimensions must match" }
         val output = IntArray(pixels.size * 2)
         val amplitude = if (strength.isFinite()) strength.coerceIn(0f, 1f) * width * 0.01f else 0f
+        val plane = if (convergence.isFinite()) convergence.coerceIn(0f, 1f) else 0.5f
         val rowDepth = FloatArray(width)
         val zBuffer = FloatArray(width)
         for (y in 0 until height) {
@@ -39,8 +41,8 @@ object StereoConverter {
             }
             val left = if (swap) row + width else row
             val right = if (swap) row else row + width
-            project(pixels, source, rowDepth, amplitude, output, left, zBuffer)
-            project(pixels, source, rowDepth, -amplitude, output, right, zBuffer)
+            project(pixels, source, rowDepth, amplitude, plane, output, left, zBuffer)
+            project(pixels, source, rowDepth, -amplitude, plane, output, right, zBuffer)
         }
         return output
     }
@@ -78,23 +80,23 @@ object StereoConverter {
             abs(((a ushr 8) and 255) - ((b ushr 8) and 255)) + abs((a and 255) - (b and 255))
 
     private fun project(
-        source: IntArray, row: Int, depths: FloatArray, amplitude: Float,
+        source: IntArray, row: Int, depths: FloatArray, amplitude: Float, plane: Float,
         output: IntArray, start: Int, zBuffer: FloatArray,
     ) {
         val last = depths.lastIndex
         zBuffer.fill(-1f)
         for (x in 0..last) {
             val z = depths[x]
-            val offset = z * abs(amplitude)
-            val displacement = (offset + 0.5f).toInt()
-            val target = if (amplitude > 0f) x + displacement else x - displacement
+            val offset = amplitude * (z - plane)
+            val distance = (abs(offset) + 0.5f).toInt()
+            val target = if (offset >= 0f) x + distance else x - distance
             if (target in 0..last && z > zBuffer[target]) zBuffer[target] = z
         }
         // Inverse sample the visible surface at subpixel precision.
         for (x in 0..last) {
             val z = zBuffer[x]
             if (z < 0f) continue
-            val sample = (x - amplitude * z).coerceIn(0f, last.toFloat())
+            val sample = (x - amplitude * (z - plane)).coerceIn(0f, last.toFloat())
             val a = sample.toInt()
             val weight = ((sample - a) * 256f + 0.5f).toInt()
             output[start + x] = blend(source[row + a], source[row + min(a + 1, last)], weight)

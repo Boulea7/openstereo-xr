@@ -1,6 +1,7 @@
 package io.github.boulea7.openstereo.app
 
 import io.github.boulea7.openstereo.data.OpenResumeEntry
+import io.github.boulea7.openstereo.stereo.SourceLayout
 
 /**
  * 控制器生命周期阶段（WP4 状态机）。
@@ -72,7 +73,20 @@ data class OpenState(
     /** 发布对的整幅 SBS 尺寸（pairWidth = 2 × 单眼宽）。 */
     val pairWidth: Int = 0,
     val pairHeight: Int = 0,
-)
+    val inferenceP50Ms: Long? = null,
+    val inferenceP95Ms: Long? = null,
+    val depthFps: Float = 0f,
+    val warpMs: Long = 0L,
+    val standardSeparation: Float = 0.0055f,
+    val conversionEnabled: Boolean = false,
+    val convergence: Float = 0.5f,
+    val temporalSmooth: Boolean = true,
+    val detectedLayout: SourceLayout = SourceLayout.MONO,
+    val layoutOverride: SourceLayout? = null,
+) {
+    val sourceLayout: SourceLayout get() = detectedLayout.withOverride(layoutOverride)
+    val converting: Boolean get() = conversionEnabled && sourceLayout == SourceLayout.MONO
+}
 
 /**
  * 一帧已合成的左右并排像素（WP4 帧流载荷）。

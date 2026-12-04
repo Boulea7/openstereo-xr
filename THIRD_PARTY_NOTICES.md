@@ -9,6 +9,10 @@ Copyright (c) 2026 Boulea7）。本文件登记随源码 / APK 分发或在构�
 逐文件来源 commit 与 SHA-256 台账见 [docs/VENDOR_LEDGER.md](docs/VENDOR_LEDGER.md)；
 素材逐条登记见 [ASSET_CREDITS.md](ASSET_CREDITS.md)。
 
+## ZipDepth Base
+
+The official ZipDepth mobile-head Base checkpoint and architecture are © 2026 Fabio Tosi, MIT. OpenStereo exports its own static 512×288 FP16 LiteRT graph. The upstream revision and both artifact hashes are pinned in the [model manifest](app/src/main/assets/model-manifest.json). The APK includes the [upstream MIT license](app/src/main/assets/model-licenses/ZipDepth-MIT.txt). [Official source](https://github.com/fabiotosi92/ZipDepth/tree/91f3fd21e131641f51e8d35736d1958350180e3a)
+
 ## 1. Vendored MIT 立体内核：pico-space-pro-kit `examples/stereo-viewer`
 
 OpenStereo WP2 以**冻结快照**方式复制了个人项目 `pico-space-pro-kit` 的示例
@@ -22,7 +26,7 @@ OpenStereo WP2 以**冻结快照**方式复制了个人项目 `pico-space-pro-ki
 - 复制方式：包名由 `dev.spacepro.stereoviewer` 重定位为
   `io.github.boulea7.openstereo.<subpackage>`；每个文件头加
   `OPENSTEREO-VENDOR` 标记（含源 commit）；除 package / import / 文件头外
-  **逻辑零改动**（`StereoSurface.kt` 的 width 偶数 / `isRecycled` 守卫在锁定
+  初始版本保持上游逻辑（`StereoSurface.kt` 的 width 偶数 / `isRecycled` 守卫在锁定
   源快照中已存在，与 photospace-xr 采用的加固版一致）。
 - 复制的代码文件（新路径）：
   - `app/src/main/kotlin/io/github/boulea7/openstereo/stereo/StereoConverter.kt`

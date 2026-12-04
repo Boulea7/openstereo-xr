@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# OPENSTEREO-VENDOR: from pico-space-pro-kit examples/stereo-viewer @ 9e9a46cba8776debb04727265efb6d02314850a3 (MIT, Copyright (c) 2026 Boulea7); package relocated; logic unchanged.
+# OPENSTEREO-VENDOR: from pico-space-pro-kit examples/stereo-viewer @ 9e9a46cba8776debb04727265efb6d02314850a3 (MIT, Copyright (c) 2026 Boulea7); adapted to respect offline builds.
 """Stage the pinned MiDaS model for an offline Android APK."""
 
 import argparse
@@ -28,12 +28,14 @@ def check(path):
     return digest.hexdigest() == SHA256
 
 
-def prepare(folder, local):
+def prepare(folder, local, offline=False):
     folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / NAME
     if check(target):
         return
+    if offline and not local:
+        raise ValueError("Stage the pinned MiDaS export with --source before an offline build.")
     if local and not check(local):
         raise ValueError("Local model does not match the pinned MiDaS release.")
 
@@ -63,6 +65,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="Use a previously verified local model.")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_DIR)
+    parser.add_argument("--offline", action="store_true", help="Forbid downloads on this build")
     args = parser.parse_args()
-    prepare(args.out_dir, args.source)
+    prepare(args.out_dir, args.source, args.offline)
     print(f"MiDaS asset verified  {NAME}  {SHA256}")

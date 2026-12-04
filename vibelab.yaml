@@ -30,11 +30,9 @@ app:
   description: |
     【PICO Space Program 参赛作品】
     OpenStereo 开源2D转立体是面向 PICO Space Pro 的离线本地 2D 转立体播放器（Kotlin + PICO Spatial SDK 6.3.4，包名 io.github.boulea7.openstereo，MIT 开源）。
-    经系统文件选择器或「打开方式」选入本机照片与视频，不申请任何权限；设备端三档估计相对深度：零模型确定性快速估深、固定 SHA-256 的 MiDaS Small FP16（构建期校验、权重不入库、缺失自动回退）、用户自备对齐灰度图（±2% 门禁）；CPU DIBR 逐像素重投影生成左右半幅 SBS，视差硬限单眼画宽 2%，经 StereoImage(SideBySide) 分眼输出。
-    功能覆盖 W1 媒体库（内置照片样片、最近继续、引导、空错态）与 W2 放映窗（StereoSurface、播放/暂停/跳转/静音、原声时钟、焦点降级）、强度 0-100%（默认 45%）与三预设、对比原图、交换双眼、左右对照、调整/设置 Subwindow、高对比/减动效、中英双语、键盘全等价、双窗拓扑契约。
-    质量事实：199 个 JVM 测试 0 失败（含种子 20261204 的 45 分钟有界 soak：2700 个虚拟 tick 与真实文件存储往返、5 次重建恢复）；20 帧以上 Roborazzi 真实 Compose 截图；spatial-lint strict 0 error；IP/泄漏/许可证三道门禁及 12 项夹具测试全绿；vibelab_check FAIL 0。
-    边界诚实：v0.1 只处理普通 2D 与相对深度，不支持 SBS/TB 片源、全景、NAS、字幕（计划 v0.2）；MODEL 帧率依设备，头显实测前不提供性能数字；真机 soak、眼融合与签名发布由作者按 docs/SOAK_CHECKLIST.md 执行。
-    隐私：Manifest 零 uses-permission、无 INTERNET，无账号/分析/广告，模型仅构建期获取，运行期全离线，数据存应用私有目录。
+    经系统文件选择器打开本地照片或视频，新片源默认原画。在「调整」中开启 AI 2D 转立体，ZipDepth Base 在设备本地估计深度，生成左右眼画面。也可选择快速估深或为图片加载对齐的灰度深度图。
+    片源布局支持自动识别和手动选择。左右、上下及半分辨率立体片直接分眼。强度与零视差平面可独立调整；视频可开启深度平滑，换片、跳转、切镜时丢弃旧深度。首选模型不可用时尝试 MiDaS Small 和快速估深。
+    用注视与捏合、手柄或键盘调整，文件设置保存在设备上。模型随 APK 提供，应用无互联网权限，无账号、广告或统计。全景或多视点文件当前显示平面预览。头显佩戴舒适度及长时性能仍待实测。
   tags:
     - vibelab_server_vibe_app_tag_media_entertainment
   category: application
@@ -56,29 +54,29 @@ app:
 version:
   name: "0.1.0"
   notes: |
-    v0.1.0 发布候选（2026-12-04）。基线 Gradle 8.13/AGP 8.13.2/Kotlin 2.1.20/JDK 21/PICO Spatial BOM 6.3.4/LiteRT 1.4.2；SDK 35、仅 arm64-v8a、16KB ELF 对齐；release 为未签名 APK，签名由作者完成。
-    已落地：零权限 Manifest；双窗拓扑（MainPlanarWindow 1040x740、openstereo_player 1180x860）+ 调整/设置 Subwindow；同源 MIT stereo-viewer DIBR 内核逐文件登记；三档深度（QUICK/MiDaS MODEL 节流回退/MAP ±2% 门禁）；控制器状态机与端口；W1 库/W2 放映/播放控制/原声焦点降级；持久化恢复；中英键表与键盘等价；高对比/减动效；20 帧 Roborazzi 真实截图；199 JVM 测试 0 失败（含种子 20261204 的 45 分钟 soak 仿真）；spatial-lint strict 0；三门禁 + 12 夹具测试；vibelab_check FAIL 0。
+    v0.1.0 离线 AI 开发预览。基线 Gradle 8.13/AGP 8.13.2/Kotlin 2.1.20/JDK 21/PICO Spatial BOM 6.3.4/LiteRT 1.4.2；SDK 35、仅 arm64-v8a、16KB ELF 对齐；release 为未签名 APK，签名由作者完成。
+    已落地：无互联网或运行时权限的 Manifest；双窗拓扑（MainPlanarWindow 1040x740、openstereo_player 1180x860）+ 调整/设置 Subwindow；同源 MIT stereo-viewer DIBR 内核逐文件登记；三档深度（QUICK/ZipDepth 与 MiDaS MODEL 节流回退/MAP ±2% 门禁）；控制器状态机与端口；W1 库/W2 放映/播放控制/原声焦点降级；持久化恢复；中英键表与键盘等价；高对比/减动效；20 帧 Roborazzi 真实截图；JVM 与截图测试（含种子 20261204 的 45 分钟 soak 仿真）；spatial-lint strict 0；三门禁 + 12 夹具测试；vibelab_check FAIL 0。
     物料文档：store 图标/海报/方海报/7 详情图/眼序标记；R1001 三层图标由 tools/make_app_icons.py 按几何契约生成（--check PASS，四边留白 15.0-16.7%）；README 中英、PRIVACY 中英定稿（Boulea7 + GitHub Issues/noreply）、docs/SPEC.md、docs/ROADSHOW.md（3 分钟分镜 + 10 问）、docs/SOAK_CHECKLIST.md。
-    作者侧待办：adb 真机 30 分钟 soak、眼融合与 MiDaS 时延/热内存、签名与商店提交、演示视频、PICO 官方 SDF 导出（可选）。
+    作者侧待办：adb 真机 30 分钟 soak、眼融合与模型时延/热内存、签名与商店提交、演示视频、PICO 官方 SDF 导出（可选）。
   # 评审引导：JVM 仿真 + Roborazzi 截图即可走完主路径；真机项明确不在仿真覆盖内。
   review_notes: |
     评审无需头显即可在 JVM 仿真与 Roborazzi 截图中复核主路径：
-    1) 首启进入 W1 媒体库，内置照片「荒漠枯树」经 QUICK 快速估深生成平面 SBS，W2 左右对照可见青/琥珀分眼；
-    2) 打开内置「声画同步」motion 样片（4 秒 480x270 带音轨标记），QUICK 媒体时间轴推进，可随机 seek 与暂停/恢复；
+    1) 首启进入 W1 媒体库，内置照片「荒漠枯树」默认显示原画，进入调整开启 AI 后生成 SBS，W2 左右对照可见青/琥珀分眼；
+    2) 打开内置「声画同步」motion 样片（4 秒 480x270 带音轨标记），媒体时间轴推进，可随机 seek 与暂停/恢复；
     3) 打开调整面板拖动强度滑块（0 档与原图逐像素一致、再恢复 45%），切换舒适 30%/标准 45%/强 80% 预设；
     4) 点「交换双眼」立即重合成并按文件记忆，开「左右对照」用普通图像检查完整 SBS；
     5) 播放条拖拽落点 seek、Space/Enter/方向键/M/Esc 键盘等价（Tab 到「调整」按钮 Enter 开面板）、音频中断横幅与焦点丢失暂停；
     6) W1 主库窗与 W2 放映窗双窗拓扑，调整/设置为独立 Subwindow，高对比与减少动效开关可切换；
-    7) 设置 → 关于 OpenStereo → 许可与合规页查看 MiDaS/EfficientNet/LiteRT/PICO SDK 台账，Privacy policy 入口对应仓库 PRIVACY.md。
-    自动化证据：./gradlew --offline testDebugUnitTest 共 199 个 JVM 测试 0 失败（含 OpenSoakSimulationTest）；python3 -I tools/test_gate_scripts.py 12 项通过；scripts/ 三个门禁与 tools/vibelab_check.py 均 FAIL 0。
+    7) 设置 → 关于 OpenStereo → 许可与合规页查看 ZipDepth/MiDaS/EfficientNet/LiteRT/PICO SDK 台账，Privacy policy 入口对应仓库 PRIVACY.md。
+    自动化证据：./gradlew --offline testDebugUnitTest 运行 JVM 与截图测试（含 OpenSoakSimulationTest）；python3 -I tools/test_gate_scripts.py 12 项通过；scripts/ 三个门禁与 tools/vibelab_check.py 均 FAIL 0。
     真机项（adb/头显、双眼融合、MiDaS 帧率、热与内存、句柄泄漏）不在仿真覆盖内，按 docs/SOAK_CHECKLIST.md 由作者执行并回填报告。
 
 build:
   repo_url: https://github.com/Boulea7/openstereo-xr
   repo_visibility: public
   tech_stack: android_spatial
-  ai_tool: "Claude Code"
-  ai_model: "Claude Code 工作流（haiku 扇出 / sonnet / opus 关键步骤分级）"
+  ai_tool: "Codex"
+  ai_model: "GPT-6（本批端侧 AI 功能），Claude Code / Claude（基础版）"
   # PICO design Compose 控件即走系统 gaze-hover + 捏合/射线/扳机链，
   # 且每个动作保留键盘焦点等价路径；不申请手/眼追踪权限，故不勾 hand/eye。
   features:

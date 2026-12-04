@@ -44,6 +44,7 @@ interface OpenLegalTextLoader {
  */
 object OpenLegalDocs {
     val DOCUMENTS: List<OpenLegalDoc> = listOf(
+        OpenLegalDoc("model-licenses/ZipDepth-MIT.txt", "ZipDepth Base — MIT License"),
         OpenLegalDoc("model-licenses/MiDaS-MIT.txt", "MiDaS v2.1 Small — MIT License"),
         OpenLegalDoc("model-licenses/EfficientNet-Apache-2.0.txt", "EfficientNet-Lite3 — Apache License 2.0"),
         OpenLegalDoc("model-licenses/LiteRT-NOTICES.txt", "Google LiteRT — Notices"),

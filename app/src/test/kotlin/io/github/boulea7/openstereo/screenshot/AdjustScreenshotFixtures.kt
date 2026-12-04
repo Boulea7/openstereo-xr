@@ -57,6 +57,7 @@ object AdjustScreenshotFixtures {
         uri = "android.resource://io.github.boulea7.openstereo/raw/sample_photo",
         isVideo = false,
         guideDismissed = true,
+        conversionEnabled = true,
         strength = 0.45f,
         swapped = false,
         previewPair = false,

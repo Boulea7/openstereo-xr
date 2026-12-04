@@ -28,6 +28,17 @@ class AdjustScreenshotTest {
 
     @Test
     @Config(qualifiers = AdjustScreenshotFixtures.ADJUST_QUALIFIERS, application = Application::class)
+    fun videoConversionControlsShowConvergenceAndStabilization() {
+        ScreenshotCapture.capture("real-w2-ai-video-zh.png") {
+            AdjustScreenshotFixtures.AdjustFrame(
+                copy = AdjustScreenshotFixtures.zhCopy(),
+                state = AdjustScreenshotFixtures.modelPreparingZhState().copy(isVideo = true),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = AdjustScreenshotFixtures.ADJUST_QUALIFIERS, application = Application::class)
     fun realW2AdjustChinese() {
         ScreenshotCapture.capture("real-w2-adjust-zh.png") {
             AdjustScreenshotFixtures.AdjustFrame(

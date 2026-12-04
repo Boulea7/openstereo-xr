@@ -30,6 +30,7 @@ interface FrameScheduler {
 /** 检查点持久化端口（WP4 只要求 load/save；授权校验为可选缝）。 */
 interface CheckpointStore {
     fun load(): OpenResumeEntry?
+    fun loadProfile(uri: String): OpenResumeEntry? = load()?.takeIf { it.uri == uri }
     fun save(entry: OpenResumeEntry)
     /** 清空全部检查点记录（「忘记最近文件」）；默认空实现。 */
     fun clear() {}
@@ -52,6 +53,7 @@ sealed interface MediaOpenResult {
         val hasAudioTrack: Boolean,
         val title: String,
         val firstFrame: FramePixels,
+        val layoutHint: io.github.boulea7.openstereo.stereo.SourceLayout? = null,
     ) : MediaOpenResult
 
     data class Failed(val errorKey: String) : MediaOpenResult
@@ -87,11 +89,13 @@ data class DepthResult(
     val depth: IntArray?,
     val backend: String,
     val elapsedMs: Long,
+    val standardSeparation: Float = 0.0055f,
+    val fallbackKey: String? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is DepthResult) return false
-        return backend == other.backend && elapsedMs == other.elapsedMs &&
+        return fallbackKey == other.fallbackKey && backend == other.backend && elapsedMs == other.elapsedMs && standardSeparation == other.standardSeparation &&
             depth.contentEquals(other.depth)
     }
 
@@ -99,7 +103,8 @@ data class DepthResult(
         var result = depth?.contentHashCode() ?: 0
         result = 31 * result + backend.hashCode()
         result = 31 * result + elapsedMs.hashCode()
-        return result
+        result = 31 * result + standardSeparation.hashCode()
+        return 31 * result + (fallbackKey?.hashCode() ?: 0)
     }
 }
 

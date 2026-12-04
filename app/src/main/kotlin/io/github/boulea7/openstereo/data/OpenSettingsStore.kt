@@ -2,6 +2,7 @@ package io.github.boulea7.openstereo.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.security.MessageDigest
 
 /**
  * 键值存储接缝：[OpenSettingsStore] 的纯 Kotlin 逻辑只依赖这组读写，
@@ -13,6 +14,7 @@ import android.content.SharedPreferences
 interface SettingsKeyValueStore {
     fun getString(key: String): String?
     fun putString(key: String, value: String)
+    fun putStrings(fields: Map<String, String>) = fields.forEach { (key, value) -> putString(key, value) }
     fun allStrings(): Map<String, String>
 }
 
@@ -37,6 +39,12 @@ class SharedPreferencesSettingsKeyValueStore(
 
     override fun putString(key: String, value: String) {
         prefs.edit().putString(key, value).apply()
+    }
+
+    override fun putStrings(fields: Map<String, String>) {
+        val editor = prefs.edit()
+        fields.forEach { (key, value) -> editor.putString(key, value) }
+        editor.apply()
     }
 
     override fun allStrings(): Map<String, String> =
@@ -105,7 +113,7 @@ class OpenSettingsStore(
 
     /** 读取并宽容归一化（坏值回落安全默认；缺 uri 返回 null）。 */
     fun load(): OpenResumeEntry? =
-        ResumeEntryCodec.decode(kv.allStrings().mapKeys { (key, _) ->
+        ResumeEntryCodec.decode(kv.allStrings().filterKeys { it.startsWith(KEY_PREFIX) }.mapKeys { (key, _) ->
             key.removePrefix(KEY_PREFIX)
         })
 
@@ -116,11 +124,28 @@ class OpenSettingsStore(
         lastSavedAt = null
     }
 
-    private fun writeEntry(entry: OpenResumeEntry) {
-        entry.encode().forEach { (codecKey, value) ->
-            kv.putString(KEY_PREFIX + codecKey, value)
-        }
+    fun loadProfile(uri: String): OpenResumeEntry? {
+        val prefix = profilePrefix(uri)
+        val fields = ResumeEntryCodec.profileKeys.mapNotNull { key ->
+            kv.getString(prefix + key)?.let { key to it }
+        }.toMap()
+        if (fields.values.all { it.isEmpty() }) return load()?.takeIf { it.uri == uri }
+        return ResumeEntryCodec.decode(fields + (ResumeEntryCodec.KEY_URI to uri))
     }
+
+    private fun writeEntry(entry: OpenResumeEntry) {
+        val prefix = profilePrefix(entry.uri)
+        val fields = entry.encode()
+        val changes = fields.mapKeys { KEY_PREFIX + it.key }.toMutableMap()
+        for (key in ResumeEntryCodec.profileKeys) changes[prefix + key] = fields.getValue(key)
+        kv.putStrings(changes)
+    }
+
+    private fun profilePrefix(uri: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray(Charsets.UTF_8))
+        return "profile_" + digest.joinToString("") { "%02x".format(it) } + "_"
+    }
+
 
     companion object {
         /** SharedPreferences 文件名（SPEC §8.1 选定的新设置存储）。 */

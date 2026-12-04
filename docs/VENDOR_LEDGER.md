@@ -84,3 +84,8 @@ WP1 的 `OpenScaffoldTest`（4 例）保持不变。
   旧包名字面量以字符串拼接构造，避免门禁误报，守卫逻辑不变）。
 - 未复制 `ViewerController.kt` / `ViewerScreen.kt` / `ViewerActivity.kt`；
   未迁移 androidTest（WP4）；未接 Gradle 模型任务（WP7）。
+
+
+## 离线 AI 后续适配
+
+上表哈希记录最初引入时的快照。此后 `StereoConverter.kt` 添加独立零视差平面，`StereoSurface.kt` 校正半宽或半高片源的显示比例，`MonocularDepth.kt` 按打包清单校验模型、输入和输出，并按设备选择可用后端。`tools/prepare_model.py` 在离线构建中只读取预先暂存的权重。原始版权声明与来源修订保留。ZipDepth 的官方检查点和独立导出文件分别固定 SHA-256。[模型清单](../app/src/main/assets/model-manifest.json)

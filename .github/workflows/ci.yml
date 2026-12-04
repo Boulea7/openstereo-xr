@@ -37,11 +37,13 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      # assembleRelease triggers the prepareDepthModel preBuild Exec task
-      # (tools/prepare_model.py): the pinned MiDaS model is downloaded from the
-      # fixed revision and verified by length + SHA-256 on a clean runner.
+      # The CI runner starts without an Android dependency cache.
+      - name: Stage the pinned on-device models
+        run: |
+          python3 -I tools/prepare_zipdepth.py
+          python3 -I tools/prepare_model.py
       - name: Run JVM tests and assemble debug + release APKs
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
+        run: ./gradlew --max-workers=2 --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
 
       - name: Upload test results
         if: always()

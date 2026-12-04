@@ -1,0 +1,39 @@
+{
+  "models": [
+    {
+      "id": "zipdepth-base-fp16",
+      "label": "ZipDepth Base",
+      "asset": "zipdepth_base_512x288_fp16.tflite",
+      "source": "https://github.com/fabiotosi92/ZipDepth",
+      "revision": "91f3fd21e131641f51e8d35736d1958350180e3a",
+      "checkpoint": "checkpoints/zipdepth_base_npu.pth",
+      "checkpointBytes": 27295474,
+      "checkpointSha256": "627c04fda584133ead4310074884a4a037061b4c01ba86e73e492ea30fab570d",
+      "bytes": 12308612,
+      "sha256": "4957ffecec728482cd88f3bd3a5d9e8e33eb0aa9f789a469406b62079fc3317a",
+      "license": "MIT",
+      "commercial": true,
+      "input": [512, 288],
+      "normalization": "rgb01",
+      "outputShape": [1, 288, 512, 1],
+      "recommendedBackend": "LiteRT GPU",
+      "defaultSeparationFraction": 0.0055
+    },
+    {
+      "id": "midas-small-fp16",
+      "label": "MiDaS Small",
+      "asset": "midas_small_256_fp16.tflite",
+      "source": "https://huggingface.co/litert-community/MiDaS-small",
+      "revision": "60029dd423757afaed8f7a38fb4042b105ca1f6e",
+      "bytes": 33507904,
+      "sha256": "bec9bce704789e504ec306196fcb0aabe90fd25c2b9d7db382339741950890ca",
+      "license": "MIT AND Apache-2.0",
+      "commercial": true,
+      "input": [256, 256],
+      "normalization": "imagenet",
+      "outputShape": [1, 256, 256],
+      "recommendedBackend": "LiteRT GPU",
+      "defaultSeparationFraction": 0.005
+    }
+  ]
+}

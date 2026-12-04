@@ -15,8 +15,7 @@ make_store_assets.py — OpenStereo 商店物料合成器（WP10，原创品牌�
   画布浅渐变 #F7FBFF → #FFFFFF → #FFF6EA（冷白柔光 + 一丝暖琥珀打光）
 
 文案为中英字典（CAPTIONS），措辞与 i18n/OpenStrings.kt 键表一致、只陈述代码已实现
-的事实（普通 2D、相对深度、MiDaS Small 轻量、MODEL 帧率依设备、不支持 SBS/TB/全景/
-NAS/字幕 v0.2），不使用「最强/媲美」等夸大或比较表述。
+的事实（端侧 ZipDepth、直接拆分 SBS/TB、MODEL 帧率依设备），不使用「最强/媲美」等夸大或比较表述。
 
 用法（需要 Pillow）：
   .venv/bin/python tools/make_store_assets.py
@@ -70,7 +69,7 @@ CAPTIONS = {
     "poster_sub_en": "Offline open-source PICO player: on-device relative depth and CPU DIBR turn ordinary 2D photos and video into per-eye SBS, with original audio, seek, strength and eye-swap controls. No network permission.",
     "chips": [
         ("本地照片 / 视频", "Local photos / video"),
-        ("快速 / MiDaS / 灰度图三档深度", "Quick / MiDaS / depth-map"),
+        ("端侧 ZipDepth · 可选转换", "On-device ZipDepth"),
         ("CPU DIBR · 双眼 SBS", "CPU DIBR · per-eye SBS"),
         ("原声 · 进度 · 键盘等价", "Audio · seek · keyboard"),
         ("中英双语 · MIT 开源", "Bilingual · MIT"),
@@ -79,27 +78,27 @@ CAPTIONS = {
     "real_frame_pill": "真实 Compose 界面 JVM 渲染 · 非 mock",
     "details": [
         {
-            "zh": "选片 · 估深 · SBS 分眼",
-            "en": "Pick media · estimate depth · SBS eyes",
+            "zh": "从本地片源到双眼画面",
+            "en": "Local media in two eyes",
             "bullets": [
                 ("import", "系统选择器与打开方式", "SAF OpenDocument 选照片/视频，或经 VIEW/SEND 从其他应用调起；不申请存储权限，取消与坏文件有可理解提示。", CYAN_DEEP),
-                ("depth", "三档相对深度", "零模型快速色彩估深、固定 SHA 的 MiDaS Small FP16（缺失自动回退）、用户自备对齐灰度图（±2% 宽高比门禁）。", AMBER_DEEP),
+                ("depth", "选择转换方式", "普通片源默认原画。开启 AI 后优先用随包的 ZipDepth Base；也可切换快速估深，或为照片选一张对齐的深度图。", AMBER_DEEP),
                 ("stereo", "CPU DIBR 逐像素重投影", "z-buffer 近处覆盖、亚像素逆采样、空洞补齐与透明混合；视差硬限单眼画宽 2%，强度 0 与原图逐像素一致。", CYAN_DEEP),
-                ("stereo", "StereoImage 分眼输出", "合成左右半幅 SBS 经 PICO Spatial SDK StereoImage(SideBySide) 分送双眼；平面截图可见左右并排。", INK2),
+                ("stereo", "原生立体片直接分眼", "左右、上下及半宽或半高视频直接拆分双眼。可自动识别或手动选择布局，并按文件记忆。", INK2),
             ],
             "screens": [("real-w1-library-zh.png", "W1 媒体库 · 简体中文真实渲染"),
                         ("real-w2-pair.png", "W2 左右对照 · 真实 SBS 帧")],
         },
         {
-            "zh": "强度 · 预设 · 对比 · 换眼",
-            "en": "Strength · presets · compare · swap",
+            "zh": "离线 AI 转立体",
+            "en": "On-device AI stereo",
             "bullets": [
-                ("settings", "强度滑块 0–100%", "默认 45%（约 0.45% 帧宽，贴近舒适区）；拖动实时重合成，松手持久化；聚焦后 ←/→ ±1%、Shift ±5%。", CYAN_DEEP),
-                ("depth", "三档快捷预设", "舒适 30% / 标准 45% / 强 80%，与滑块双向同步；任何档位都受 2% 视差硬限约束。", AMBER_DEEP),
-                ("guide", "对比原图", "一键临时把强度归零并记住原值，再点恢复；归零分支左右两半与源像素逐像素相同（单测锁定）。", CYAN_DEEP),
-                ("stereo", "交换双眼与左右对照", "眼序开关立即重合成并按文件记忆；左右对照用普通图像显示完整 SBS，便于平面检查与眼序验收。", INK2),
+                ("depth", "注视并捏合开启", "普通照片与视频默认原画。打开调整，开启 AI 2D 转立体；ZipDepth 在头显本地估计相对深度。", CYAN_DEEP),
+                ("settings", "分别调整强度与零视差", "强度控制立体幅度，零视差平面决定画面中哪个深度与屏幕重合。ZipDepth 标准档为单眼画宽的 0.55%。", AMBER_DEEP),
+                ("stereo", "视频深度防闪烁", "连续镜头可平滑细小深度波动。切镜、跳转或换片后重新估深；等待期间继续显示画面。", CYAN_DEEP),
+                ("lock", "模型和设置都留在设备", "模型随应用安装，播放时无需下载。每个文件分别记忆开关、布局、眼序与深度设置。", INK2),
             ],
-            "screens": [("real-w2-adjust-model-ready-zh.png", "调整面板 · MODEL 就绪（zh）")],
+            "screens": [("real-w2-ai-video-zh.png", "放映窗 · 视频 AI 调整面板")],
         },
         {
             "zh": "播放条 · 进度 · 原声 · 键盘",
@@ -153,10 +152,10 @@ CAPTIONS = {
             "zh": "MIT 开源 · 本地隐私",
             "en": "MIT open source · private by design",
             "bullets": [
-                ("license", "MIT 产品代码与原创素材", "内核复用自同源 MIT stereo-viewer 并逐文件登记；MiDaS 权重 MIT、EfficientNet Apache-2.0、LiteRT Apache-2.0、PICO SDK 专有 EULA 仅 Maven。", CYAN_DEEP),
+                ("license", "MIT 产品代码与原创素材", "内核复用自同源 MIT stereo-viewer 并逐文件登记；ZipDepth 与 MiDaS 权重 MIT、EfficientNet Apache-2.0、LiteRT Apache-2.0、PICO SDK 专有 EULA 仅 Maven。", CYAN_DEEP),
                 ("lock", "零权限 · 无 INTERNET", "Manifest 无任何 uses-permission；应用技术上无法联网，模型仅构建期由固定 SHA 脚本拉取，运行期离线。", AMBER_DEEP),
                 ("cache", "数据只在应用私有存储", "设置与播放位置存 openstereo_settings（MODE_PRIVATE），allowBackup=false，卸载即清除；SAF 授权可撤销。", CYAN_DEEP),
-                ("license", "三道合规门禁", "check-ip-gate / zero-leak-audit / verify-licenses 与 199 个 JVM 测试、45 分钟种子 soak、vibelab_check FAIL 0 共同守门。", INK2),
+                ("license", "三道合规门禁", "check-ip-gate / zero-leak-audit / verify-licenses 与 JVM 回归测试、45 分钟种子 soak、vibelab_check FAIL 0 共同守门。", INK2),
             ],
             "screens": [("real-legal.png", "关于 / 许可页 · 真实渲染"),
                         ("real-settings-zh.png", "设置 · 隐私与关于入口（zh）")],
@@ -180,9 +179,8 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
         if bold
         else ["PingFang.ttc", "Hiragino Sans GB.ttc", "STHeiti Light.ttc", "STHeiti Medium.ttc"]
     )
-    paths = [Path("/System/Library/Fonts") / n for n in names]
+    paths = [ROOT / "tools/fonts/NotoSansSC-VF.ttf"] + [Path("/System/Library/Fonts") / n for n in names]
     paths += [
-        ROOT / "tools" / "fonts" / "NotoSansSC-VF.ttf",
         Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     ]
@@ -190,6 +188,8 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
         if path.exists():
             try:
                 f = ImageFont.truetype(str(path), max(10, int(size)))
+                if path.name == "NotoSansSC-VF.ttf":
+                    f.set_variation_by_axes([680 if bold else 450])
                 _FONT_CACHE[key] = f
                 return f
             except Exception:

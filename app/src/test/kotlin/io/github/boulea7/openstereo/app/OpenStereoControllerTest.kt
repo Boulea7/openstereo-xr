@@ -190,6 +190,29 @@ class OpenStereoControllerTest {
     }
 
     @Test
+    fun foregroundResumesOnlyVideoThatWasPlayingInTheBackgroundTransition() {
+        val f = ControllerFixtures()
+        val c = f.controller()
+        c.openSample(SampleKind.SYNC)
+        f.drain()
+        c.seek(2_000)
+        f.drain()
+
+        c.pause()
+        val frozen = c.state.value.positionMs
+        f.clock.advance(8_000)
+        c.resume()
+        assertTrue(c.state.value.playing)
+        assertEquals(frozen, c.state.value.positionMs)
+
+        c.togglePlay()
+        c.pause()
+        c.resume()
+        assertFalse(c.state.value.playing)
+        assertEquals(Phase.PAUSED, c.state.value.phase)
+    }
+
+    @Test
     fun resumeRestoresEntry() {
         val f = ControllerFixtures()
         val entry = OpenResumeEntry(
@@ -403,6 +426,8 @@ class OpenStereoControllerTest {
         c.openSample(SampleKind.PHOTO)
         f.drain()
 
+        c.setDepthMode(DepthMode.QUICK)
+        f.drain()
         c.openDepthMap("content://provider/depth.png")
         f.drain()
 
