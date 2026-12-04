@@ -132,7 +132,7 @@ CAPTIONS = {
                 ("settings", "实底高对比面板", "设置开关切换高对比实底面板，正文对比满足可读性；截图测试覆盖高对比真实树。", CYAN_DEEP),
                 ("guide", "减少动效", "减少动效开关关闭面板过渡等有限动画；v0.1 动效本就克制，无无限循环动画与粒子。", AMBER_DEEP),
                 ("keyboard", "60dp 热区与语义", "所有可点控件 ≥60dp、Slider 高 ≥62dp，带 contentDescription/liveRegion；spatial-lint 门禁。", CYAN_DEEP),
-                ("license", "隐私与许可入口", "设置内关于页列版本、MIT 与第三方许可；PRIVACY 说明零权限、本地处理与占位主体信息。", INK2),
+                ("license", "隐私与许可入口", "设置内关于页列版本、MIT 与第三方许可；PRIVACY 中英双语说明零权限、本地处理与联系方式。", INK2),
             ],
             "screens": [("real-settings-zh.png", "设置 Subwindow（zh）"),
                         ("real-w2-adjust-high-contrast-zh.png", "高对比调整面板（zh）")],
