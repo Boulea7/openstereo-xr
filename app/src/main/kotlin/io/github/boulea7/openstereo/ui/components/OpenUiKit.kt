@@ -3,6 +3,7 @@ package io.github.boulea7.openstereo.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -149,6 +151,8 @@ fun OpenGhostButton(
     leadingIcon: ImageVector? = null,
     contentDescription: String? = null,
     danger: Boolean = false,
+    /** 文案最大行数；长标题（如许可文档名）传 2 允许折行，默认单行省略。 */
+    maxLines: Int = 1,
 ) {
     val shape = RoundedCornerShape(OpenTokens.RadiusControl)
     val ink = if (danger) OpenTokens.Danger else OpenTokens.Ink1
@@ -181,7 +185,7 @@ fun OpenGhostButton(
                 fontSize = OpenTokens.BodySize,
                 fontWeight = OpenTokens.WeightMedium,
                 color = ink,
-                maxLines = 1,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (contentDescription != null) {
                     Modifier.semantics { this.contentDescription = contentDescription }
@@ -254,6 +258,8 @@ data class OpenSegmentOption<T>(
     val label: String,
     val icon: ImageVector? = null,
     val contentDescription: String? = null,
+    /** false 时该段禁用（移出焦点环、置弱色、不响应选择），如模型资产缺失。 */
+    val enabled: Boolean = true,
 )
 
 /**
@@ -293,12 +299,22 @@ fun <T> OpenSegmented(
                     .then(if (equalWidth) Modifier.weight(1f) else Modifier.sizeIn(minWidth = 96.dp))
                     .heightIn(min = OpenTokens.HitMin)
                     .clip(RoundedCornerShape(OpenTokens.RadiusPill))
-                    .background(if (isSelected) OpenTokens.Ink1 else Color.Transparent)
+                    .background(if (isSelected && option.enabled) OpenTokens.Ink1 else Color.Transparent)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
+                        enabled = option.enabled,
                         role = Role.Button,
                         onClick = { onSelect(option.value) },
+                    )
+                    .then(
+                        if (option.enabled) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .semantics { disabled() }
+                                .focusProperties { canFocus = false }
+                        },
                     )
                     .semantics {
                         this.selected = isSelected
@@ -307,6 +323,11 @@ fun <T> OpenSegmented(
                     .padding(horizontal = OpenTokens.Space12, vertical = OpenTokens.Space8),
                 contentAlignment = Alignment.Center,
             ) {
+                val contentColor = when {
+                    !option.enabled -> OpenTokens.Ink3
+                    isSelected -> OpenTokens.Paper2
+                    else -> OpenTokens.Ink1
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(OpenTokens.Space8),
@@ -315,7 +336,7 @@ fun <T> OpenSegmented(
                         Icon(
                             imageVector = option.icon,
                             contentDescription = null,
-                            tint = if (isSelected) OpenTokens.Paper2 else OpenTokens.Ink2,
+                            tint = if (isSelected && option.enabled) OpenTokens.Paper2 else OpenTokens.Ink2,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -323,7 +344,7 @@ fun <T> OpenSegmented(
                         text = option.label,
                         fontSize = OpenTokens.BodySize,
                         fontWeight = OpenTokens.WeightSemibold,
-                        color = if (isSelected) OpenTokens.Paper2 else OpenTokens.Ink1,
+                        color = contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -333,7 +354,11 @@ fun <T> OpenSegmented(
     }
 }
 
-/** 设置行：左标签 + 右品牌 Switch；行高 ≥62dp，Switch 带标签语义与 60dp 热区。 */
+/**
+ * 设置行：左标签 + 右品牌 Switch；行高 ≥62dp，Switch 带标签语义与 60dp 热区。
+ * [semanticsDescription] 可传入完整语义描述（如「交换左右眼画面，当前：开」），
+ * 缺省时语义回退为 [label]。
+ */
 @Composable
 fun OpenSwitchRow(
     label: String,
@@ -341,6 +366,7 @@ fun OpenSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    semanticsDescription: String? = null,
 ) {
     Row(
         modifier = modifier
@@ -362,7 +388,7 @@ fun OpenSwitchRow(
             enabled = enabled,
             modifier = Modifier
                 .openHitTarget()
-                .semantics { contentDescription = label },
+                .semantics { contentDescription = semanticsDescription ?: label },
             colors = SwitchDefaults.switchColors(
                 checkedTrackColor = OpenTokens.CyanStrong,
                 checkedThumbColor = OpenTokens.Paper2,
@@ -377,6 +403,11 @@ fun OpenSwitchRow(
  * 滑块行：标签 + 当前值 + PICO [Slider]。滑块触摸热区高度 ≥62dp
  * （[OpenTokens.SliderHitHeight]），拇指使用固定奶白配色不放大；
  * 聚焦变化经 [onFocusChanged] 供根键盘路由登记。
+ *
+ * 键盘等价路径（SPEC §6.5）：滑块聚焦时 ←/→ 由 [onKeyAdjust] 处理，
+ * 普通步长 1%、Shift 步长 5%（delta 为归一化比例）；拖拽松手经
+ * [onValueChangeFinished] 提交持久化。PICO Slider 自身不处理方向键，
+ * 故这里显式挂 [androidx.compose.ui.input.key.onKeyEvent]。
  */
 @Composable
 fun OpenSliderRow(
@@ -388,6 +419,8 @@ fun OpenSliderRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onFocusChanged: ((Boolean) -> Unit)? = null,
+    onValueChangeFinished: (() -> Unit)? = null,
+    onKeyAdjust: ((deltaRatio: Float, shift: Boolean) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -419,9 +452,34 @@ fun OpenSliderRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = OpenTokens.SliderHitHeight)
+                .focusable(enabled = enabled)
                 .onFocusChanged { focusState -> onFocusChanged?.invoke(focusState.isFocused) }
+                .then(
+                    if (onKeyAdjust != null) {
+                        Modifier.onKeyEvent { event ->
+                            val native = event.nativeKeyEvent
+                            if (native.action != android.view.KeyEvent.ACTION_DOWN) return@onKeyEvent false
+                            val keyCode = native.keyCode
+                            if (keyCode != android.view.KeyEvent.KEYCODE_DPAD_LEFT &&
+                                keyCode != android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                            ) {
+                                return@onKeyEvent false
+                            }
+                            val delta = if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
+                                if (native.isShiftPressed) 0.05f else 0.01f
+                            } else {
+                                if (native.isShiftPressed) -0.05f else -0.01f
+                            }
+                            onKeyAdjust(delta, native.isShiftPressed)
+                            true
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .semantics { contentDescription = label },
             valueRange = range,
+            onValueChangeFinished = onValueChangeFinished,
             enabled = enabled,
             colors = SliderDefaults.sliderColors(
                 trackColor = OpenTokens.Hairline,

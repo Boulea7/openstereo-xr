@@ -121,6 +121,8 @@ interface OpenCopy {
     // ---- 对照 / 眼序 / 左右对照 ----
     val compareOriginal: String
     val restoreStereo: String
+    /** 调整面板「眼序与对照」分组标题（交换双眼 / 左右对照所在卡）。 */
+    val eyeViewGroup: String
     val swapEyes: String
     /** 交换双眼开关语义描述，参数为当前开关态。 */
     val swapDesc: (state: String) -> String
@@ -159,6 +161,14 @@ interface OpenCopy {
     val privacyPanelBody: String
     /** 隐私面板返回按钮的语义描述。 */
     val privacyBackDesc: String
+
+    // ---- WP7 模型回执 / 关于与源码 ----
+    /** 模型单次推理耗时回执，参数为毫秒整数。 */
+    val inferenceMsLabel: (ms: Long) -> String
+    /** 关于行版本信息，参数为版本名（如 "0.1.0"）。 */
+    val aboutVersionLine: (version: String) -> String
+    /** 关于分组的 GitHub 源码入口（经浏览器 Intent；应用本身无 INTERNET 权限）。 */
+    val sourceCode: String
 }
 
 /** 简体中文文案（系统语言 zh* 时使用）。 */
@@ -234,6 +244,7 @@ object OpenCopyZh : OpenCopy {
 
     override val compareOriginal: String = "对比原图"
     override val restoreStereo: String = "恢复立体"
+    override val eyeViewGroup: String = "眼序与对照"
     override val swapEyes: String = "交换双眼"
     override val swapDesc: (state: String) -> String = { state -> "交换左右眼画面，当前：$state" }
     override val pairPreview: String = "左右对照"
@@ -268,6 +279,11 @@ object OpenCopyZh : OpenCopy {
             "· 通过系统文件选择器或「打开方式」当场授权单个文档，可在系统设置中清除数据或卸载以撤销全部授权。\n\n" +
             "完整隐私政策见仓库 PRIVACY.md。"
     override val privacyBackDesc: String = "返回设置"
+
+    override val inferenceMsLabel: (ms: Long) -> String = { ms -> "单次推理 $ms ms" }
+    override val aboutVersionLine: (version: String) -> String =
+        { version -> "版本 $version · MIT 开源" }
+    override val sourceCode: String = "查看源代码（GitHub）"
 }
 
 /** English copy (default for non-Chinese system languages). */
@@ -344,6 +360,7 @@ object OpenCopyEn : OpenCopy {
 
     override val compareOriginal: String = "Compare original"
     override val restoreStereo: String = "Restore stereo"
+    override val eyeViewGroup: String = "Eye order & preview"
     override val swapEyes: String = "Swap eyes"
     override val swapDesc: (state: String) -> String = { state -> "Swap left and right eyes, currently: $state" }
     override val pairPreview: String = "Side-by-side preview"
@@ -381,6 +398,11 @@ object OpenCopyEn : OpenCopy {
             "· The system file picker or Open-with grants access to one document at a time; clear app data or uninstall to revoke every grant.\n\n" +
             "The full privacy policy is in PRIVACY.md in the repository."
     override val privacyBackDesc: String = "Back to settings"
+
+    override val inferenceMsLabel: (ms: Long) -> String = { ms -> "Last inference $ms ms" }
+    override val aboutVersionLine: (version: String) -> String =
+        { version -> "Version $version · MIT licensed" }
+    override val sourceCode: String = "Source code (GitHub)"
 }
 
 /**

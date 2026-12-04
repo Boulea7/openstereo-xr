@@ -48,7 +48,9 @@ object StereoConverter {
     // A small pictorial prior for material with no depth map. Contrasting foreground
     // and fine detail tend to be nearer than the colours around the sides of a scene.
     // Its output is relative and has no unit of physical distance.
-    private fun estimateRow(pixels: IntArray, width: Int, height: Int, y: Int, result: FloatArray) {
+    // WP7: visibility widened from private to internal so depth.QuickDepthProvider
+    // can reuse the exact frozen prior; the math is unchanged.
+    internal fun estimateRow(pixels: IntArray, width: Int, height: Int, y: Int, result: FloatArray) {
         val row = y * width
         val inset = (width / 20).coerceAtMost(width - 1)
         val above = (y - height / 80).coerceAtLeast(0) * width

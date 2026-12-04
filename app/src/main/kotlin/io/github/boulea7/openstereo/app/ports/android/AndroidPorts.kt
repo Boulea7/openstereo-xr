@@ -23,7 +23,13 @@ import io.github.boulea7.openstereo.app.ports.MediaOpenResult
 import io.github.boulea7.openstereo.app.ports.MediaSourceFactory
 import io.github.boulea7.openstereo.audio.createMovieAudio
 import io.github.boulea7.openstereo.data.OpenResumeEntry
-import io.github.boulea7.openstereo.data.ResumeEntryCodec
+import io.github.boulea7.openstereo.data.OpenSettingsStore
+import io.github.boulea7.openstereo.depth.DepthEngineRouter
+import io.github.boulea7.openstereo.depth.AndroidMonocularModelSession
+import io.github.boulea7.openstereo.depth.ImageDecoderMapImageLoader
+import io.github.boulea7.openstereo.depth.MapDepthProvider
+import io.github.boulea7.openstereo.depth.ModelDepthProvider
+import io.github.boulea7.openstereo.depth.QuickDepthProvider
 import io.github.boulea7.openstereo.depth.MonocularDepth
 import io.github.boulea7.openstereo.media.openMedia
 import io.github.boulea7.openstereo.media.openStreamingVideo
@@ -68,31 +74,24 @@ class HandlerFrameScheduler(
 }
 
 /**
- * 基于 SharedPreferences + [ResumeEntryCodec] 蛇形键的检查点存储。
- * URI 授权校验沿用持久化 URI 权限口径；`android.resource` 样片始终可访问。
+ * 检查点存储适配器（WP7 起委托 [OpenSettingsStore]）：
+ * SharedPreferences 文件 `openstereo_settings`，全字段经 [ResumeEntryCodec]
+ * 蛇形键编解码（见 [OpenSettingsStore]）。URI 授权校验沿用持久化 URI 权限
+ * 口径；`android.resource` 样片始终可访问。
  */
 class PrefsCheckpointStore(context: Context) : CheckpointStore {
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val settings = OpenSettingsStore(appContext)
 
-    override fun load(): OpenResumeEntry? {
-        val map = HashMap<String, String>()
-        for ((key, value) in prefs.all) {
-            if (key.startsWith(KEY_PREFIX) && value is String) {
-                map[key.removePrefix(KEY_PREFIX)] = value
-            }
-        }
-        return ResumeEntryCodec.decode(map)
-    }
+    override fun load(): OpenResumeEntry? = settings.load()
 
     override fun save(entry: OpenResumeEntry) {
-        val editor = prefs.edit()
-        entry.encode().forEach { (key, value) -> editor.putString(KEY_PREFIX + key, value) }
-        editor.apply()
+        settings.save(entry)
     }
 
     override fun clear() {
-        prefs.edit().clear().apply()
+        appContext.getSharedPreferences(OpenSettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().apply()
     }
 
     override fun isUriAccessible(uri: String): Boolean {
@@ -104,11 +103,6 @@ class PrefsCheckpointStore(context: Context) : CheckpointStore {
         } catch (_: RuntimeException) {
             false
         }
-    }
-
-    private companion object {
-        const val PREFS_NAME = "openstereo_resume"
-        const val KEY_PREFIX = "cp_"
     }
 }
 
@@ -310,6 +304,28 @@ class AndroidDepthEngineFactory(private val context: Context) : DepthEngineFacto
 }
 
 /**
+ * WP7 生产深度路由工厂：[DepthEngineRouter] 按控制器传入的模式选择
+ * QUICK（冻结先验）/ MODEL（专用线程 MiDaS + 120ms 节流复用）/
+ * MAP（ImageDecoder 灰度图 + ±2% 门禁）；任一提供者受控失败时路由回退
+ * QUICK 并经 [onFallback] 把错误键交控制器置错误态 / 切回 QUICK。
+ */
+class AndroidDepthRouterFactory(
+    private val context: Context,
+    private val onFallback: (errorKey: String) -> Unit = {},
+) : DepthEngineFactory {
+    private val appContext = context.applicationContext
+
+    override fun create(): DepthEnginePort = DepthEngineRouter(
+        quick = QuickDepthProvider(),
+        model = ModelDepthProvider(
+            sessionFactory = { AndroidMonocularModelSession(appContext) },
+        ),
+        map = MapDepthProvider(ImageDecoderMapImageLoader(appContext)),
+        onFallback = onFallback,
+    )
+}
+
+/**
  * 音频端口适配器：转发 vendored [createMovieAudio]（MediaPlayer + 焦点 + 时钟）。
  * MovieAudio 的命令契约在主线程（见 MovieAudio.mainThread 检查），而 WP6 起控制器
  * 串行逻辑跑在 `openstereo-stereo-frames` HandlerThread，故所有调用经
@@ -366,18 +382,25 @@ class AndroidAudioPortFactory(private val context: Context) : AudioPortFactory {
 object OpenStereoControllers {
     fun create(context: Context): OpenStereoController {
         val appContext = context.applicationContext
-        return OpenStereoController(
+        // 控制器实例先于路由工厂存在：路由回退回调在首帧合成时才触发，
+        // 届时 controller 已赋值；回退事件交控制器统一置错误态 / 切 QUICK。
+        var controller: OpenStereoController? = null
+        val depthFactory = AndroidDepthRouterFactory(appContext) { errorKey ->
+            controller?.handleDepthFallback(errorKey)
+        }
+        controller = OpenStereoController(
             // WP6：控制器串行逻辑走专用 stereo-frames HandlerThread；音频端口
             // 内部经 AndroidMainBridge 回到主线程满足 MovieAudio 契约。
             scheduler = io.github.boulea7.openstereo.app.ProductionFrameScheduler(),
             clock = AndroidClock(),
             checkpoints = PrefsCheckpointStore(appContext),
             mediaSources = AndroidMediaSourceFactory(appContext),
-            depthEngines = AndroidDepthEngineFactory(appContext),
+            depthEngines = depthFactory,
             audioPorts = AndroidAudioPortFactory(appContext),
             sampleUriBuilder = { kind ->
                 "android.resource://${appContext.packageName}/raw/${kind.rawName}"
             },
         )
+        return controller
     }
 }

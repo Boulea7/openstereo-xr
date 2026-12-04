@@ -1,5 +1,7 @@
 package io.github.boulea7.openstereo.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -24,6 +26,7 @@ import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.windows.Subwindow
 import com.pico.spatial.ui.design.windows.SubwindowPlacement
 import com.pico.spatial.ui.platform.ViewPoint
+import io.github.boulea7.openstereo.OpenAppInfo
 import io.github.boulea7.openstereo.app.OpenState
 import io.github.boulea7.openstereo.app.OpenStereoController
 import io.github.boulea7.openstereo.i18n.OpenCopy
@@ -62,6 +65,17 @@ fun SettingsSubwindow(
     var panel by remember { mutableStateOf(SettingsPanel.MAIN) }
     val followPoints = remember { setOf(ViewPoint.Front, ViewPoint.Left) }
 
+    // 源码入口走系统浏览器 Intent；本应用 Manifest 无 INTERNET 权限，
+    // 网络访问由浏览器进程完成；无浏览器 / 宿主异常时 runCatching 不崩溃。
+    val openSource: () -> Unit = {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(OpenAppInfo.SOURCE_URL))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
     Subwindow(
         followViewpoints = followPoints,
         placement = SubwindowPlacement.Right,
@@ -75,6 +89,7 @@ fun SettingsSubwindow(
                 onReduceMotion = controller::setReduceMotion,
                 onOpenLegal = { panel = SettingsPanel.LEGAL },
                 onOpenPrivacy = { panel = SettingsPanel.PRIVACY },
+                onOpenSource = openSource,
                 onClose = onClose,
             )
             SettingsPanel.LEGAL -> LegalScreen(
@@ -100,6 +115,8 @@ fun SettingsContent(
     onOpenLegal: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onClose: () -> Unit,
+    onOpenSource: () -> Unit = {},
+    versionName: String = OpenAppInfo.VERSION_NAME,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -169,6 +186,19 @@ fun SettingsContent(
             }
 
             SettingsGroupCard(title = copy.about) {
+                Text(
+                    text = copy.aboutVersionLine(versionName),
+                    fontSize = OpenTokens.MetaSize,
+                    fontWeight = OpenTokens.WeightBold,
+                    color = OpenTokens.CyanStrong,
+                )
+                OpenGhostButton(
+                    text = copy.sourceCode,
+                    onClick = onOpenSource,
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = OpenIcons.DepthLayers,
+                    contentDescription = copy.sourceCode,
+                )
                 OpenGhostButton(
                     text = copy.about,
                     onClick = onOpenLegal,

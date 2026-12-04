@@ -45,6 +45,8 @@ data class OpenState(
     val strength: Float = 0.45f,
     val swapped: Boolean = false,
     val previewPair: Boolean = false,
+    /** 「对比原图」临时态：true 时强度临时为 0，按钮文案为恢复立体。 */
+    val comparing: Boolean = false,
     val depthMode: DepthMode = DepthMode.QUICK,
     val modelBackend: String? = null,
     val lastInferenceMs: Long? = null,

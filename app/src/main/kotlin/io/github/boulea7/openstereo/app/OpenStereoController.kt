@@ -415,29 +415,41 @@ class OpenStereoController(
 
     fun setStrength(value: Float) {
         if (!value.isFinite()) return
-        _state.value = _state.value.copy(strength = value.coerceIn(0f, 1f))
+        // 滑块 / 键盘的真实强度输入会退出「对比原图」临时态并丢弃保存值。
+        comparisonStrength = null
+        _state.value = _state.value.copy(strength = value.coerceIn(0f, 1f), comparing = false)
         strengthPreset = null
         checkpoint(force = false)
         requestRecompose()
     }
 
+    /** 强度滑块松手 / 键盘步长提交：立即写检查点（拖拽中只走节流写）。 */
+    fun commitStrengthAdjustment() {
+        forceCheckpoint()
+    }
+
     fun setPreset(preset: StrengthPreset) {
         strengthPreset = preset.name
-        _state.value = _state.value.copy(strength = preset.strength)
+        comparisonStrength = null
+        _state.value = _state.value.copy(strength = preset.strength, comparing = false)
         forceCheckpoint()
         requestRecompose()
     }
 
     /** 对比原图：首次保存当前强度并临时归零；再次调用恢复。 */
     fun toggleCompare() {
-        val current = _state.value.strength
+        val current = _state.value
         if (comparisonStrength == null) {
-            comparisonStrength = current
-            setStrength(0f)
+            comparisonStrength = current.strength
+            strengthPreset = null
+            _state.value = current.copy(strength = 0f, comparing = true)
+            checkpoint(force = false)
+            requestRecompose()
         } else {
             val restore = comparisonStrength ?: StrengthPreset.STANDARD.strength
             comparisonStrength = null
-            _state.value = _state.value.copy(strength = restore)
+            _state.value = _state.value.copy(strength = restore, comparing = false)
+            forceCheckpoint()
             requestRecompose()
         }
     }
@@ -788,6 +800,16 @@ class OpenStereoController(
             preparingModel = false,
             errorKey = errorKey,
         )
+    }
+
+    /**
+     * WP7 [io.github.boulea7.openstereo.depth.DepthEngineRouter] 的受控回退通知：
+     * 路由已用 QUICK 先验产出本帧，这里把模式切回 QUICK 并挂错误键
+     * （model_unavailable / map_aspect），UI 分段禁用模型档并显示原因。
+     */
+    fun handleDepthFallback(errorKey: String) {
+        if (released) return
+        fallbackToQuick(errorKey)
     }
 
     private fun recordDelivery(now: Long) {

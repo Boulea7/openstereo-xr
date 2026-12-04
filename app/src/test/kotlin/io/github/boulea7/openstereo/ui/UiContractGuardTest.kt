@@ -55,7 +55,11 @@ class UiContractGuardTest {
         assertTrue("OpenSwitchRow must use SliderHitHeight (62dp)",
             switchRow.contains("heightIn(min = OpenTokens.SliderHitHeight)"))
         assertTrue("OpenSwitchRow must attach contentDescription semantics",
-            switchRow.contains("contentDescription = label"))
+            switchRow.contains("contentDescription ="))
+        // WP7：交换 / 对照开关传入完整状态语义（swap_desc/pair_desc），
+        // 缺省必须回退到行标签，保证普通设置行语义不丢。
+        assertTrue("OpenSwitchRow must fall back to label when semanticsDescription is null",
+            switchRow.contains("semanticsDescription ?: label"))
 
         val sliderRow = kit.substringAfter("fun OpenSliderRow(").substringBefore("*/")
         assertTrue("OpenSliderRow must use SliderHitHeight (62dp)",

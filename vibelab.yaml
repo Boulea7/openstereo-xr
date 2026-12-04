@@ -6,12 +6,12 @@
 # under `build/` and the `spatial` section are consumed by this repo's CI and
 # the checker and ignored by the official CLI.
 #
-# WP1+WP2 snapshot (2026-12-04): offline Gradle scaffold (AGP 8.13.2 /
-# Kotlin 2.1.20 / Gradle 8.13 / Spatial BOM 6.3.4), cold-white glass tokens,
-# bilingual skeleton, two-window shell, R1001 icon shell, CI + spatial-lint,
-# and the frozen stereo-viewer kernel with its 24 migrated JVM tests. Store
-# poster/detail assets and the final product description land in WP10; this
-# manifest references no asset paths that do not exist yet.
+# WP7 snapshot (2026-12-04): WP1-WP6 landed (scaffold, vendored stereo-viewer
+# kernel, pure core policies/codec, controller state machine, W1 library and
+# W2 player with StereoSurface/playback), and WP7 adds the three depth engines
+# (QUICK/MiDaS MODEL/MAP) with router fallback, the Adjust/Settings Subwindows,
+# OpenSettingsStore persistence and 20 Roborazzi frames. Store poster/detail
+# JPGs under store/ are composited from those real JVM-rendered frames.
 # =============================================================================
 
 app:
@@ -23,21 +23,34 @@ app:
   description: |
     【PICO Space Program 参赛作品】
     OpenStereo 开源2D转立体是面向 PICO Space Pro 的离线本地 2D 转立体播放器（Kotlin + PICO Spatial SDK 6.3.4，包名 io.github.boulea7.openstereo，MIT 开源）。
-    v0.1 目标闭环：经系统文件选择器或「打开方式」选入本机照片（JPEG/PNG/WebP）与视频（H.264/HEVC/VP9），设备端用确定性快速估深（零模型、纯 Kotlin）或固定 SHA 的 MiDaS Small FP16（权重不入库、脚本校验拉取、缺失自动回退快速档）估计相对深度，再由自研 CPU DIBR 逐像素重投影（z-buffer、亚像素逆采样、空洞延伸、premultiplied alpha）生成左右半幅 SBS，经 StereoImage(SideBySide) 分眼输出；视频保留原声音轨，支持播放/暂停/跳转/静音、立体强度与眼序调整，并按文件记忆设置。
-    已落地（WP1+WP2）：可离线 Gradle 工程（SDK 35、仅 arm64-v8a、16KB 页对齐）、冷白液态玻璃令牌与 60dp 热区、中英双语键表骨架、主库窗（MainPlanarWindow 1040x740）加播放器窗（openstereo_player 1180x860）双窗壳、R1001 三层图标 meta、CI 与 spatial-lint 严格门禁；冻结迁入 stereo-viewer DIBR/深度/媒体/音频/持久化内核与 24 个 JVM 测试（全量 32 例 0 失败）、模型许可四文本与三原创/公共领域样片。
-    隐私：Manifest 零 uses-permission、无 INTERNET，无账号/分析/广告，媒体与深度计算全部在设备本地，allowBackup=false。
+    经系统文件选择器或「打开方式」选入本机照片与视频，设备端三档估计深度：零模型确定性快速估深、固定 SHA 的 MiDaS Small FP16（权重不入库、缺失自动回退）、用户自备对齐灰度图（±2% 宽高比门禁）；自研 CPU DIBR 逐像素重投影生成左右半幅 SBS，经 StereoImage(SideBySide) 分眼输出；视频保留原声，支持播放/暂停/跳转/静音、强度 0-100%（默认 45%）、三预设、对比原图、交换双眼、左右对照，并按文件记忆设置。
+    已落地 WP1-WP7：双窗拓扑（MainPlanarWindow 1040x740、openstereo_player 1180x860）、W1 媒体库与 W2 放映窗真实功能树、玻璃组件与 60dp 热区、中英双语、调整/设置 Subwindow、openstereo_settings 持久化、20 张真实 Compose 截图；全量 172 个 JVM 测试 0 失败，spatial-lint strict 0 error。
+    隐私：Manifest 零 uses-permission、无 INTERNET，无账号/分析/广告，处理全在设备本地，allowBackup=false。
   tags:
     - vibelab_server_vibe_app_tag_media_entertainment
   category: application
   videos: []
+  # WP7 商店物料：均由 :app:recordStoreScreens 的真实 Compose 帧经
+  # tools 外的 Pillow 管线合成（2560x1440 JPG，<=5 MiB）。
+  landscape: "store/poster-2560x1440.jpg"
+  detail_images:
+    - "store/detail-1.jpg"
+    - "store/detail-2.jpg"
+    - "store/detail-3.jpg"
+    - "store/detail-4.jpg"
+    - "store/detail-5.jpg"
+  # 1024x1024 赛事方海报（WARN 项，非 Vibe Lab 必填）。
+  icon: "store/square-poster-1024.jpg"
 
 version:
   name: "0.1.0"
   notes: |
     v0.1 分包快照（2026-12-04，WP1+WP2）。基线 Gradle 8.13/AGP 8.13.2/Kotlin 2.1.20/PICO Spatial BOM 6.3.4/LiteRT 1.4.2/JUnit 4.13.2；SDK 35、仅 arm64-v8a、16KB 对齐、noCompress tflite/webm/mp4。
-    WP1：零权限 Manifest（headtracking/OpenCL 均 optional）、R1001 三层图标 meta、OpenApplication/OpenActivity（八项 configChanges、singleTask、VIEW/SEND content image/video）、MainPlanarWindow 1040x740；OpenTokens 冷白液态玻璃（60dp 热区、62dp 滑块、32/24/18/16/999 圆角、四层玻璃、冷青/琥珀、冷调打光）；OpenStrings 中英七键 + OpenI18n；主库窗 + openstereo_player 1180x860 双窗壳；CI 两 job 与 spatial-lint strict；OpenScaffoldTest 4 例。
-    WP2：冻结迁入 stereo-viewer 内核 10 个 kt（DIBR、MiDaS/FrameDepth、MediaInput/StreamingVideo/PlaybackSize、MovieAudio、ResumeStore、OpenMediaLaunch）与 4 脚本、model-licenses 四文本、三原创/PD 样片；OPENSTEREO-VENDOR 头 + docs/VENDOR_LEDGER 双 SHA 台账；prepare_model.py 固定 SHA 校验通过；迁移 24 个 JVM 测试 + VendorHeaderTest 4 例，全量 32 例 0 失败；APK 含许可文本与 raw 素材；spatial-lint strict 0。
-    待办：WP3+ 控制器/选片/管线/UI/截图/真机 soak；2560x1440 海报与详情图 WP10 产出后补 landscape/detail_images；PRIVACY 占位主体信息发布前替换。
+    WP1：零权限 Manifest、R1001 图标 meta、OpenActivity（configChanges/singleTask/VIEW-SEND）、MainPlanarWindow 1040x740、冷白玻璃令牌、中英键表、双窗壳、CI 与 spatial-lint。
+    WP2：冻结迁入 stereo-viewer DIBR/深度/媒体/音频内核、model-licenses 四文本与样片；prepare_model.py 固定 SHA 校验；vendor 台账与测试。
+    WP3-WP6：纯核心策略（时钟/节流/强度预设/深度节流/ResumeEntryCodec）、OpenStereoController 状态机与端口、白色玻璃组件库与 W1 媒体库（选片/样片/继续观看/引导/空错态）、W2 放映窗（StereoSurface SBS 分眼/对照、播放控制条、键盘路由、媒体与音频 Android 适配器）及首批 Roborazzi 帧。
+    WP7：三档深度（QUICK 先验 / MiDaS MODEL 专用线程 + 120ms 节流回执与失败回退 / MAP 灰度图 ±2% 门禁）与路由；Adjust/Setting Subwindow（强度键盘等价、三预设、对比、眼序/对照、深度图、高对比、减动效、关于与源码、许可列表）；openstereo_settings 持久化；全量 172 测试 0 失败，testDebugUnitTest+assembleDebug 通过，lint strict 0；store 海报/详情/方海报由真实帧合成。
+    待办：WP8 空间布局契约与触觉端口/窗口焦点守卫；真机 soak（融合观看、MiDaS 时延、眼序标记片）；assembleRelease 云构建签名；PRIVACY 主体信息与商店终稿文案在发布前补齐。
 
 build:
   repo_url: https://github.com/Boulea7/openstereo-xr

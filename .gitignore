@@ -5,6 +5,9 @@ build/
 **/build/
 local.properties
 
+# Kotlin daemon / IDE session cache
+.kotlin/
+
 # IDE
 .idea/
 *.iml

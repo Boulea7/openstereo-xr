@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,9 +30,12 @@ import io.github.boulea7.openstereo.app.DepthMode
 import io.github.boulea7.openstereo.app.OpenStereoController
 import io.github.boulea7.openstereo.app.OpenState
 import io.github.boulea7.openstereo.i18n.OpenCopy
+import io.github.boulea7.openstereo.platform.findOpenActivity
 import io.github.boulea7.openstereo.stereo.StereoSurface
 import io.github.boulea7.openstereo.tokens.OpenTokens
 import io.github.boulea7.openstereo.tokens.openGlassSurface
+import io.github.boulea7.openstereo.ui.LocalOpenPicker
+import io.github.boulea7.openstereo.ui.OpenPicker
 import io.github.boulea7.openstereo.ui.openErrorText
 import io.github.boulea7.openstereo.ui.components.OpenBadge
 import io.github.boulea7.openstereo.ui.components.OpenErrorBanner
@@ -67,6 +71,21 @@ fun PlayerWindow(controller: OpenStereoController) {
     val navigator = LocalSpatialNavigator.current
     val context = LocalContext.current
     val application = remember(context) { context.applicationContext as? OpenApplication }
+    val activity = remember(context) { context.findOpenActivity() }
+
+    // W2 与 W1 是不同 WindowContainer 分支，CompositionLocal 不跨分支传播；
+    // 这里同样把 SAF picker 接到 OpenActivity（深度图选择由 AdjustSubwindow 调用）。
+    val picker = remember(activity) {
+        object : OpenPicker {
+            override fun pickMedia() {
+                activity?.pickMedia()
+            }
+
+            override fun pickDepth() {
+                activity?.pickDepth()
+            }
+        }
+    }
 
     DisposableEffect(navigator, application, controller) {
         val hook: () -> Unit = {
@@ -84,23 +103,33 @@ fun PlayerWindow(controller: OpenStereoController) {
 
     val frameBitmap = remember(pair) { pair?.toSbsBitmap() }
 
-    PlayerScreenContent(
-        state = state,
-        copy = copy,
-        frame = frameBitmap,
-        actions = PlayerActions(
-            onTogglePlay = controller::togglePlay,
-            onSeek = controller::seek,
-            onToggleMute = controller::toggleMute,
-            onSwap = controller::toggleSwap,
-            onTogglePair = controller::togglePairPreview,
-            onAdjust = { controller.setPanelOpen(true) },
-            onClose = {
-                controller.setPlayerWindowVisible(false)
-                closePlayerWindow(navigator)
-            },
-        ),
-    )
+    CompositionLocalProvider(LocalOpenPicker provides picker) {
+        PlayerScreenContent(
+            state = state,
+            copy = copy,
+            frame = frameBitmap,
+            actions = PlayerActions(
+                onTogglePlay = controller::togglePlay,
+                onSeek = controller::seek,
+                onToggleMute = controller::toggleMute,
+                onSwap = controller::toggleSwap,
+                onTogglePair = controller::togglePairPreview,
+                onAdjust = { controller.setPanelOpen(true) },
+                onClose = {
+                    controller.setPlayerWindowVisible(false)
+                    closePlayerWindow(navigator)
+                },
+            ),
+        )
+
+        // WP7 调整 Subwindow：控制器 panelOpen 时挂载 PICO Subwindow（独立空间子窗）。
+        if (state.panelOpen) {
+            AdjustSubwindow(
+                controller = controller,
+                onClose = { controller.setPanelOpen(false) },
+            )
+        }
+    }
 }
 
 /**
@@ -263,7 +292,22 @@ private fun PlayerStage(
             )
 
             val showLoading = state.loading || state.preparingModel || frame == null
-            if (showLoading) {
+            // 加载 / 模型准备层淡入时长跟随「减少动效」设置（开启时 0ms 即时呈现）。
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showLoading,
+                enter = androidx.compose.animation.fadeIn(
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = io.github.boulea7.openstereo.ui.OpenMotion
+                            .fadeDurationMs(state.reduceMotion),
+                    ),
+                ),
+                exit = androidx.compose.animation.fadeOut(
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = io.github.boulea7.openstereo.ui.OpenMotion
+                            .fadeDurationMs(state.reduceMotion),
+                    ),
+                ),
+            ) {
                 val label = if (state.preparingModel) copy.preparingModel else copy.openingMedia
                 Column(
                     modifier = Modifier

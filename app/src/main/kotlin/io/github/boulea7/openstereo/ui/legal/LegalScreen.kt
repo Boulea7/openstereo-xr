@@ -127,6 +127,9 @@ fun LegalScreen(
                         onClick = { selected = item },
                         modifier = Modifier.fillMaxWidth(),
                         contentDescription = item.title,
+                        // 长许可名（如 EfficientNet-Lite3 — Apache License 2.0）
+                        // 在窄面板内折两行完整显示，不省略截断。
+                        maxLines = 2,
                     )
                 }
             }

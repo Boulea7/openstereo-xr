@@ -37,6 +37,11 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+    // WP7: the pinned MiDaS weights are staged by tools/prepare_model.py into
+    // app/build/generated/depth-assets (never committed; *.tflite is gitignored)
+    // and merged as assets. When the model is missing the script fetches and
+    // verifies it; the app auto-degrades to quick depth at runtime.
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/depth-assets"))
     buildFeatures {
         compose = true
     }
@@ -91,6 +96,17 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation(libs.androidx.test.core)
 }
+
+// WP7 MiDaS build gate: stage + SHA-256 verify the pinned model before the
+// Android preBuild. With the model already staged and verified the Python
+// script is a fast no-op; weights themselves are never committed.
+val prepareDepthModel by tasks.registering(Exec::class) {
+    group = "build setup"
+    description = "Stage and verify the pinned MiDaS Small FP16 model into app/build/generated/depth-assets."
+    workingDir(rootProject.projectDir)
+    commandLine("python3", "tools/prepare_model.py")
+}
+tasks.named("preBuild").configure { dependsOn(prepareDepthModel) }
 
 // Directory the screenshot tests write real-w1/w2-*.png into. The
 // recordStoreScreens task points it at store/screens (committed store assets);
