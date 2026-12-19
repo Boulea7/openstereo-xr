@@ -1,25 +1,22 @@
 # OpenStereo 开源 2D 转立体
 
-面向 **PICO Space Pro（PICO OS 6 / Android 16 / PICO Spatial SDK 6.3.4）** 的
-**离线、免费、开源（MIT）本地 2D 转立体播放器**。普通照片与视频经端侧单目
-**相对深度**估计与自研 CPU DIBR 重投影生成左右半幅 SBS，再由 PICO Spatial SDK
-`StereoImage(SideBySide)` 分眼输出；视频保留原声音轨，支持播放/暂停/跳转、
-立体强度与眼序调整，简体中文 / English 双语，**源 Manifest 零权限声明、无 INTERNET**
-（合并清单仅含 AGP 自动生成的包级签名权限，见「权限与隐私」）。
+简体中文 · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [日本語](README.ja.md) · [Русский](README.ru.md)
 
-- 包名：`io.github.boulea7.openstereo`
-- 启动器标签：`OpenStereo`（中文资源名 `OpenStereo 开源2D转立体`）
-- 版本：`0.1.0`（versionCode 1）
-- 许可：产品代码与原创素材 MIT（见 [LICENSE](LICENSE)）；第三方内核 / 模型 /
-  工具 / 素材许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与
-  [ASSET_CREDITS.md](ASSET_CREDITS.md)
+OpenStereo 在 **PICO Space Pro** 上把普通 2D 照片和视频转成立体画面，保留视频原声。深度估计和左右眼画面合成都在头显上完成。应用免费，无需联网或注册，界面支持简体中文和英语。
 
-> 本 README 只描述**当前代码与测试中真实存在**的能力。商店文案、`vibelab.yaml`
-> 与本文件同一口径：不写未实现功能，不写头显实测前的性能数字。
+**0.1.0** · PICO OS 6 / Android 16 · arm64-v8a · PICO Spatial SDK 6.3.4 · `io.github.boulea7.openstereo`
 
-## 这是什么 / 不是什么（v0.1 边界）
+## 第一次播放
 
-**v0.1 做的事：**
+1. 在媒体库选「荒漠枯树」体验立体照片，或用「声画同步」短片检查声音。点「打开文件」可选本地 JPEG、PNG、H.264 MP4 或 VP9 WebM，也可从其他应用打开或分享文件。
+2. 打开「调整」，从舒适档 30% 开始，切换到标准档 45%（默认）或强档 80%。用「对比原图」查看区别，强度调至 0% 时两眼画面应一致。
+3. 打开「左右对照」可在平面上检查两幅画面。若远近关系反了，试试「交换双眼」。检查完关闭对照，恢复分眼显示。
+
+![放映窗与立体调整面板](store/screens/real-w2-adjust-zh.png)
+
+截图由 JVM 渲染，帧率和耗时为测试数据。详见[操作方式](#操作方式)、[构建与测试](#构建与测试)和[贡献指南](CONTRIBUTING.md)。
+
+## 输入与立体显示
 
 - 输入普通 2D 照片（JPEG/PNG，含透明 PNG）与普通 2D 视频（H.264 MP4、VP9 WebM），
   来源为系统 SAF 文件选择器或其他应用的 VIEW/SEND「打开方式」；不申请存储权限。
@@ -36,7 +33,7 @@
 - W1 媒体库主窗 + W2 放映窗 + 调整/设置 Subwindow 的双窗拓扑；高对比实底面板、
   减少动效、60dp 热区与语义标签；中英双语键表；裸手 / 手柄 / 物理键盘三通道等价。
 
-**v0.1 明确不做（计划 v0.2 及以后）：**
+**v0.1 的限制**
 
 - 不直接播放已是 SBS / Top-Bottom 立体格式的片源（v0.1 只把普通 2D 转 SBS）；
 - 不做全景 / 360° / 球面投影、Full Space 与 OpenXR 原生 layer；
@@ -44,13 +41,13 @@
 - 不提供云端深度或账号体系；MiDaS MODEL 的帧率 / 时延**依设备而定**，
   头显实测数据回填前不在任何文案中给出性能数字。
 
-## 真机验证状态（诚实声明）
+## 真机验证状态
 
-- 已在 JVM 上验证：**199 个单元 / 截图测试 0 失败**（含 45 分钟种子 soak 仿真
+- [已有验证记录](docs/ROADSHOW.md)包括 **199 个单元 / 截图测试 0 失败**（含 45 分钟种子 soak 仿真
   `OpenSoakSimulationTest` 与 20 帧以上 Roborazzi 真实 Compose 截图）、
   `spatial-lint --strict` 0 error、三个合规门禁与 12 项门禁夹具测试、
   `vibelab_check` FAIL 0、Debug/Release 构建与 APK 对齐/ABI/体积检查。
-- **尚未由 Agent 执行 adb / 头显验收**（任务约束：不运行 adb）。
+- **头显验收仍待完成**。
   真机三通道走查、双眼融合、MiDaS P50/P95 时延、30 分钟 soak 的 PSS/句柄/温控
   采集与报告模板在 [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md)，
   由作者在 Space Pro 上执行并回填；Release 包的发布检查见
@@ -68,22 +65,23 @@
 | Gradle | 8.13（使用仓库自带 `./gradlew`，无需全局安装） |
 | PICO Spatial SDK | BOM `com.pico.spatial:bom:6.3.4`（Maven 依赖，专有 EULA，仅解析不再分发） |
 | 设备 ABI | 仅 `arm64-v8a`；16 KB ELF 页对齐（`zipalign -P 16`） |
-| Python（可选，工具链） | 3.12+ 仅标准库即可跑门禁；合成商店图需 Pillow（仓库 `.venv` 已装 13.0.0） |
+| Python | 构建前用 `python3` 准备模型。CI 使用 Python 3.12、PyYAML、Pillow 和 Node.js 22 |
 
-不需要 Android Studio；命令行即可构建。`local.properties` 只含本机 `sdk.dir`，
+命令行即可构建。`local.properties` 只含本机 `sdk.dir`，
 已被 `.gitignore` 忽略，CI 与其他机器自行提供 `ANDROID_HOME`。
 
 ## 构建与测试
 
+将 `JAVA_HOME` 和 `ANDROID_HOME` 指向本机 JDK 和 Android SDK。首次构建会下载依赖和固定版本的 MiDaS 权重。**Gradle 的 `--offline` 无法阻止 Python 下载模型**。离线前需缓存 Gradle 发行包和依赖，并按[模型资产](#模型资产)一节提前准备权重。
+
 ```sh
-export JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21
-export ANDROID_HOME=$HOME/Library/Android/sdk
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+```
 
-# 离线全量：JVM 单元测试 + Debug + Release（依赖已在本机 Gradle 缓存时）
-./gradlew --offline testDebugUnitTest assembleDebug assembleRelease
+安装调试版到已连接并授权的 Space Pro 后，从启动器打开 OpenStereo。
 
-# 首次或依赖更新时去掉 --offline
-./gradlew testDebugUnitTest assembleDebug assembleRelease
+```sh
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 产物：
@@ -109,9 +107,7 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
   `real-*.png` 直接写入 [store/screens/](store/screens/)（已提交）；
   普通 `testDebugUnitTest` 的帧写到 `app/build/store-screens/`。
 - **真机仪器测试**：连接 Space Pro 后
-  `./gradlew :app:connectedDebugAndroidTest`，或按
-  [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md) 用
-  `adb shell am instrument -w io.github.boulea7.openstereo.test/...MediaTestRunner`。
+  `./gradlew :app:connectedDebugAndroidTest`，实际操作流程见[头显验收表](docs/SOAK_CHECKLIST.md)。
 
 ### 静态门禁与合规脚本
 
@@ -139,7 +135,7 @@ python3 -I tools/vibelab_check.py . --apk app/build/outputs/apk/release/app-rele
 三个 shell 门禁均为退出码 0 即通过；`tools/test_gate_scripts.py` 用系统临时目录
 构造坏夹具，红线词在测试源码中以字符串拼接构造，避免门禁扫描误伤。
 
-## 操作方式：三通道等价 + 键盘表
+## 操作方式
 
 每个动作都有三条等价输入路径（`InteractionFocusGuardTest` 覆盖九操作）：
 
@@ -159,12 +155,12 @@ python3 -I tools/vibelab_check.py . --apk app/build/outputs/apk/release/app-rele
 键盘提示行文案由 `OpenStrings.keyboardHint` 的 zh/en 键提供，商店截图中的提示行
 与本表一致。
 
-## 模型资产（MiDaS Small）
+## 模型资产
 
 MiDaS v2.1 Small FP16 权重（33,507,904 字节，SHA-256
 `bec9bce704789e504ec306196fcb0aabe90fd25c2b9d7db382339741950890ca`）
 **不提交到仓库**（`*.tflite` 被忽略）。模型档由 `tools/prepare_model.py`
-在构建期准备：
+在构建期准备。以下两条命令任选其一。
 
 ```sh
 python3 -I tools/prepare_model.py            # 从固定 HuggingFace 修订下载，做长度 + SHA-256 校验
@@ -229,51 +225,9 @@ native library。合并后的 Release Manifest 也没有 `android.permission.INT
 （发行主体 Boulea7、GitHub Issues 与 noreply 联系邮箱、政策固定 URL 已填妥，
 与商店隐私问卷同一口径）。
 
-## 仓库结构
-
-```
-openstereo-xr/
-├── app/
-│   ├── build.gradle.kts                 # AGP/Kotlin/Compose、SDK35、arm64、LiteRT、Roborazzi
-│   └── src/
-│       ├── main/
-│       │   ├── AndroidManifest.xml      # 零权限、R1001 meta、双 intent-filter、双 WindowContainer
-│       │   ├── res/                     # strings(zh/en app_name)、drawables_3d 数组、R1001 图标壳
-│       │   └── kotlin/io/github/boulea7/openstereo/
-│       │       ├── OpenApplication.kt / OpenStereoApp.kt / OpenAppInfo.kt
-│       │       ├── app/                 # OpenStereoController、OpenState、ProductionScheduler、端口
-│       │       │   └── ports/android/AndroidPorts.kt
-│       │       ├── core/                # 时钟/调度、PlaybackPolicy、强度预设、节流、ResumeEntryCodec
-│       │       ├── stereo/              # vendored MIT DIBR/深度/媒体内核（OPENSTEREO-VENDOR 标记）
-│       │       ├── depth/               # QUICK / MiDaS MODEL / MAP 三档与路由回退
-│       │       ├── media/  audio/  data/ # 媒体源、AudioPort、设置存储
-│       │       ├── i18n/                # OpenStrings 中英键表 + OpenI18n
-│       │       ├── platform/OpenActivity.kt   # SpatialLaunchActivity、SAF、onKeyDown 路由
-│       │       ├── spatial/             # StereoLayoutPolicy、OpenHaptics、窗口/焦点契约
-│       │       ├── tokens/OpenTokens.kt # 冷白玻璃令牌与命中区
-│       │       └── ui/                  # components/ library/ player/ settings/ legal/
-│       ├── test/kotlin/...              # JVM 单测 + screenshot/ Roborazzi 帧 + soak/ 45 分钟仿真
-│       └── androidTest/kotlin/...       # 9 个真机仪器测试类 + MediaTestRunner 支撑
-├── scripts/                             # check-ip-gate / zero-leak-audit / verify-licenses
-├── tools/
-│   ├── prepare_model.py                 # 固定 SHA 模型获取/校验（--source 本地档）
-│   ├── make_icon.py                     # store/icon-1024.jpg 商店图标（原创品牌符号）
-│   ├── make_app_icons.py                # R1001 三层图标 + SDF 掩码 + mipmap 启动器（--check）
-│   ├── make_store_assets.py / make_eye_mark.py
-│   ├── test_gate_scripts.py             # 三门禁的临时夹具 unittest（12 项）
-│   ├── license-ledger.tsv               # 依赖坐标 → 许可证 → 作用域台账
-│   ├── vibelab_check.py / vibelab_rules.json   # 自 vibelab-starter vendored（MIT）
-│   ├── spatial-lint/                    # 零依赖 Spatial UI 静态门禁（MIT）
-│   └── fonts/NotoSansSC-OFL.txt         # OFL 许可证文本（可变 TTF 本地可选、gitignore）
-├── store/                               # 商店成品图 + screens/ 真实帧 + README 映射
-├── docs/                                # SOAK_CHECKLIST、RELEASE_CHECKLIST、VENDOR_LEDGER
-├── gradle/libs.versions.toml            # 版本钉版（AGP 8.13.2 / Kotlin 2.1.20 / Spatial 6.3.4 …）
-├── vibelab.yaml                         # Vibe Lab / PICO Space Program 清单
-├── PRIVACY.md / THIRD_PARTY_NOTICES.md / ASSET_CREDITS.md
-└── .github/workflows/ci.yml             # android-tests + python-gates + spatial-lint
-```
-
 ## 文档索引
+
+[贡献指南](CONTRIBUTING.md)列出源码入口、测试命令和提交前检查项。
 
 - [docs/SPEC.md](docs/SPEC.md)：v0.1 实际建成的产品与技术规格（功能、窗口、
   管线、测试证据与真机待验项）。
@@ -305,92 +259,3 @@ openstereo-xr/
   仅经 Maven 解析、不在仓内再分发。运行时依赖经
   `scripts/verify-licenses.sh` 与 `tools/license-ledger.tsv` 审计，
   无 GPL/AGPL/LGPL/CDDL copyleft 组件。
-
----
-
-# English summary
-
-**OpenStereo (开源2D转立体)** is a free, fully offline, MIT-licensed 2D-to-stereo
-player built for the **PICO Space Pro** (PICO OS 6 / Android 16 / PICO Spatial SDK
-6.3.4, package `io.github.boulea7.openstereo`, launcher label `OpenStereo`). It turns
-ordinary 2D photos and videos into per-eye side-by-side (SBS) stereo on the device:
-three relative-depth engines — a deterministic zero-model quick depth (QUICK), a
-pinned-SHA MiDaS v2.1 Small FP16 model via Google LiteRT (MODEL; weights are not
-committed, fetched by `tools/prepare_model.py`, with automatic fallback to QUICK when
-missing), and a user-supplied aligned grayscale depth map (MAP, ±2% aspect gate) —
-feed a pure-Kotlin CPU DIBR reprojection (z-buffer occlusion, sub-pixel inverse
-sampling, hole filling, alpha blending; parallax hard-capped at 2% of one eye width;
-strength 0 is pixel-identical to the source, locked by tests). The SBS result is sent
-to the eyes through PICO Spatial SDK `StereoImage(SideBySide)`; a "Side-by-side
-preview" mode shows the full SBS on a normal image for plane inspection and eye-order
-checks, and original L/R eye-mark sheets are provided in `store/`.
-
-**What is in v0.1:** a W1 library main window (built-in samples: a public-domain
-"Dead mesquite" photo and two original 480×270 marker videos, SAF `Open file`,
-VIEW/SEND open-with, resume card, dismissible guide, empty and error states), a W2
-player window (1180×860 dp Planar; StereoSurface; play/pause, drag-to-seek bar with
-≥62 dp hit height, mute, original-audio MediaPlayer clock with audio-focus
-interruption banner and degradation), an Adjust subwindow (strength 0–100% default
-45%, Comfort 30% / Standard 45% / Strong 80% presets, compare-original, swap eyes,
-SBS preview, depth mode and depth-map picker, model backend/latency readout) and a
-Settings subwindow (solid high-contrast panels, reduce motion, follow-system zh/en,
-About / source / privacy / third-party licenses). All user-visible strings live in
-the bilingual `OpenStrings`/`res` tables; hit targets are ≥60 dp with content
-descriptions. v0.1 deliberately does **not** play existing SBS/TB sources,
-panoramic/360 content, NAS/cloud media or subtitles (planned for v0.2).
-
-**How to use it — three equivalent input channels for every action:**
-
-| Action | Bare hands (gaze + pinch) | Controller (ray + trigger) | Keyboard |
-| --- | --- | --- | --- |
-| Open file / depth map | Gaze-hover the button, pinch | Point ray, trigger | Tab to focus, Enter/Space |
-| Play / pause | Main button pinch | Main button trigger | Space/Enter on the focused play button; global Space |
-| Seek back/forward | Drag progress thumb | Ray-drag bar / stick | `←`/`→` ±5 s; `Shift+←/→` ±15 s |
-| Mute | Mute button pinch | Mute button trigger | `M` |
-| Adjust strength | Drag slider | Ray-drag slider | Focus slider, `←`/`→` ±1%, `Shift+←/→` ±5% |
-| Presets / compare / swap / preview | Panel controls pinch | Ray + trigger | Tab + Enter/Space |
-| Open Adjust panel | Top-bar "Adjust" pinch | "Adjust" trigger | Tab to "Adjust", Enter/Space |
-| Close panel / back | System back gesture | Controller B/back | `Esc` (Adjust first, then Settings) |
-
-The progress bar shows the local drag time only and seeks on release to avoid seek
-storms; haptics are deliberate short pulses and hover buzz is disabled.
-
-**Build and test (JDK 21, Android SDK 35, Gradle 8.13, offline-capable):**
-
-```sh
-export JAVA_HOME=$HOME/.local/share/mise/installs/java/temurin-21
-export ANDROID_HOME=$HOME/Library/Android/sdk
-./gradlew --offline testDebugUnitTest assembleRelease
-python3 -I tools/vibelab_check.py .
-node tools/spatial-lint/cli.mjs --strict --ignore tools/spatial-lint/test .
-bash scripts/check-ip-gate.sh && bash scripts/zero-leak-audit.sh && bash scripts/verify-licenses.sh
-.venv/bin/python tools/make_app_icons.py --check
-```
-
-**Verified vs needs-headset:** 199 JVM unit/screenshot tests pass with 0 failures
-(32 test classes), including the seed-20261204 45-minute bounded soak simulation
-(`OpenSoakSimulationTest`: 2700 ticks, five Store/Controller rebuilds, two force-stop
-recoveries, real file round-trips) and 20+ Roborazzi/Robolectric real Compose frames
-committed under `store/screens/`; `spatial-lint --strict` scans 106 files with 0
-errors/0 warnings; the Vibe Lab checker reports FAIL 0; the three compliance gates and
-12 gate self-tests pass; Debug/Release APKs build and pass zipalign `-P 16` and 16 KB
-ELF alignment. **Not yet executed by the agent (no adb per task constraints):**
-on-device gaze/pinch/controller walkthrough, binocular fusion and eye-order acceptance
-with the L/R marks, MiDaS P50/P95 latency and fps on SM8850P, the 30-minute headset
-soak with PSS/fd/thermal sampling, and signed store release. The protocol and
-risk-to-code table are in [docs/SOAK_CHECKLIST.md](docs/SOAK_CHECKLIST.md); the
-3-minute pitch and 10 judge Q&A are in [docs/ROADSHOW.md](docs/ROADSHOW.md).
-In-frame fps/ms readouts in store screenshots are deterministic screenshot-fixture
-values, not headset measurements.
-
-**Privacy and license:** the manifest declares zero `<uses-permission>` and no
-`INTERNET`; media is accessed only via SAF/content URIs; all processing is on-device;
-settings live in app-private `SharedPreferences` (`openstereo_settings`,
-`allowBackup=false`); see [PRIVACY.md](PRIVACY.md) (zh + en). Product code and
-original artwork/tools are MIT, Copyright (c) 2026 Boulea7 (see [LICENSE](LICENSE));
-the vendored stereo-viewer kernel is MIT with per-file ledger in
-[docs/VENDOR_LEDGER.md](docs/VENDOR_LEDGER.md); model and dependency licenses are
-audited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
-[ASSET_CREDITS.md](ASSET_CREDITS.md), with no GPL/AGPL/LGPL/CDDL runtime component;
-the PICO Spatial SDK is proprietary under its developer agreement and is only
-resolved from Maven, never redistributed.
